@@ -290,6 +290,22 @@ function skinsStatus(holes, players, opts) {
   }
   return { wins: wins, per: per, thru: thru, carry: carry };
 }
+function roundNear(x) { var r = Math.round(x); return r === 0 ? 0 : r; }
+/* World Handicap System: course handicap = index x slope / 113 + (course rating - par), rounded; playing handicap = that x allowance, rounded.
+   For a 9-hole course the index is halved. Without a rating or slope the missing part is left out. */
+function courseHcp(idx, par, nHoles, rs, allow) {
+  if (idx == null || !isFinite(idx)) return null;
+  var i = nHoles === 9 ? idx / 2 : idx, slope = rs && rs.sl > 0 ? rs.sl : 113, cr = rs && rs.cr > 0 ? rs.cr : par;
+  var ch = roundNear(i * slope / 113 + (cr - par));
+  return { ch: ch, ph: roundNear(ch * (allow || 100) / 100) };
+}
+function parseIdx(str) {
+  var m = /^\s*([+-]?)(\d{1,2}(?:[.,]\d)?)\s*$/.exec(String(str == null ? '' : str));
+  if (!m) return null;
+  var v = parseFloat(m[2].replace(',', '.')); if (m[1]) v = -v;
+  return v >= -10 && v <= 54 ? v : null;
+}
+function fmtIdx(v) { return v < 0 ? '+' + String(-v) : String(v); }
 /*LOGIC-END*/
 
 var KEY = 'round-scorer-v1';
@@ -303,7 +319,13 @@ var BUILTIN = [
   ].map(function (h) { return { par: h[0], si: h[1], yds: h[2] }; }) }
 ];
 var WORLD_RAW = [["w-stowmarket-white","Stowmarket (White tees)","England","Britain & Ireland","White (men)","yds","https://golfcourseapi.com",[[5,10,496],[3,16,160],[4,4,379],[3,12,247],[4,2,407],[4,18,318],[4,8,392],[4,6,368],[3,14,185],[4,7,392],[3,15,147],[4,1,361],[5,9,544],[4,3,385],[4,11,405],[4,13,325],[4,5,444],[3,17,159]]],["w-stowmarket-yellow","Stowmarket (Yellow tees)","England","Britain & Ireland","Yellow (men and women)","yds","https://golfcourseapi.com",[[5,10,487],[3,16,147],[4,4,373],[3,12,242],[4,2,391],[4,18,296],[4,8,379],[4,6,360],[3,14,165],[4,7,372],[3,15,140],[4,1,353],[5,9,533],[4,3,372],[4,11,383],[4,13,315],[4,5,418],[3,17,147]]],["w-stowmarket-red-men","Stowmarket (Red tees, men)","England","Britain & Ireland","Red (men)","yds","https://golfcourseapi.com",[[5,0,473],[3,0,140],[4,0,327],[3,0,266],[4,0,346],[4,0,281],[4,0,363],[4,0,324],[3,0,155],[4,0,345],[3,0,133],[4,0,313],[5,0,476],[4,0,302],[4,0,358],[4,0,310],[4,0,354],[3,0,136]]],["w-stowmarket-red-women","Stowmarket (Red tees, women)","England","Britain & Ireland","Red (women)","yds","https://golfcourseapi.com",[[5,0,473],[3,0,140],[4,0,327],[4,0,266],[4,0,346],[4,0,281],[4,0,363],[4,0,324],[3,0,155],[4,0,345],[3,0,133],[4,0,313],[5,0,476],[4,0,302],[4,0,358],[4,0,310],[4,0,354],[3,0,136]]],["w-royal-troon-old","Royal Troon Old","Scotland","Britain & Ireland","Championship/Blue","yds","https://www.golfpass.com/courses/17557-royal-troon-golf-club-the-old-course/scorecard-and-layout",[[4,16,370],[4,8,391],[4,12,379],[5,4,555],[3,14,210],[5,2,601],[4,10,405],[3,18,123],[4,6,422],[4,9,452],[4,1,483],[4,5,429],[4,11,473],[3,15,178],[4,3,502],[5,7,553],[3,13,218],[4,17,464]]],["w-royal-county-down","Royal County Down","Northern Ireland","Britain & Ireland","Championship","yds","https://hole19golf.com/courses/royal-county-down-golf-club-championship",[[5,13,492],[4,9,406],[4,3,434],[3,15,209],[4,7,402],[4,11,362],[3,17,131],[4,1,392],[4,5,441],[3,18,179],[4,8,404],[5,16,480],[4,2,407],[3,12,193],[4,4,427],[4,14,308],[4,10,395],[5,6,501]]],["w-ballybunion-old","Ballybunion Old","Ireland","Britain & Ireland","Blue","yds","https://www.golfpass.com/courses/20636-old-course-at-ballybunion-golf-club/scorecard-and-layout",[[4,11,405],[4,1,439],[3,9,218],[5,17,527],[5,13,554],[4,7,383],[4,5,425],[3,15,157],[4,3,462],[4,12,356],[4,2,471],[3,8,209],[5,18,498],[3,14,131],[3,4,209],[5,16,513],[4,6,399],[4,10,383]]],["w-portmarnock-championship","Portmarnock Championship","Ireland","Britain & Ireland","Blue/Championship","yds","https://www.golfpass.com/courses/25773-portmarnock-golf-club-championship-course/scorecard-and-layout",[[4,11,417],[4,15,411],[4,13,398],[4,1,474],[4,9,442],[5,5,603],[3,17,184],[4,7,427],[4,3,454],[4,8,370],[4,6,428],[3,16,177],[5,14,565],[4,2,411],[3,12,204],[5,18,577],[4,4,472],[4,10,452]]],["w-real-club-valderrama","Real Club Valderrama","Spain","Europe","White (championship)","yds","https://www.golfpass.com/courses/23373-real-club-valderrama/scorecard-and-layout",[[4,11,371],[4,7,377],[3,17,167],[5,3,534],[4,13,363],[3,15,151],[4,1,448],[4,9,324],[4,5,422],[4,18,364],[5,8,521],[3,2,197],[4,16,373],[4,12,344],[3,14,200],[4,6,387],[5,10,498],[4,4,434]]],["w-pga-catalunya-stadium","PGA Catalunya Stadium","Spain","Europe","Tee 65 (longest)","yds","https://www.golfpass.com/courses/23527-camiral-golf-wellness-stadium-course/scorecard-and-layout",[[4,3,435],[4,5,383],[5,13,535],[4,9,411],[3,7,208],[4,11,405],[5,17,542],[3,15,185],[4,1,478],[4,12,402],[3,16,188],[5,14,527],[4,6,397],[4,4,443],[5,18,492],[3,10,200],[4,8,460],[4,2,449]]],["w-le-golf-national-albatros","Le Golf National Albatros","France","Europe","White","yds","https://www.golfpass.com/courses/24627-national-golf-club-albatros-course/scorecard-and-layout",[[4,4,386],[3,6,187],[5,12,519],[4,8,436],[4,16,384],[4,18,359],[4,2,457],[3,14,195],[5,10,579],[4,9,351],[3,17,167],[4,7,410],[4,3,384],[5,11,544],[4,1,396],[3,13,165],[4,5,464],[5,15,447]]],["w-pebble-beach-golf-links","Pebble Beach Golf Links","USA","North America","Blue","yds","https://www.greenskeeper.org/central_california/monterey_santa_cruz_san_luis_obispo/Pebble_Beach_Golf_Links/scorecard.cfm",[[4,8,377],[5,10,511],[4,12,390],[4,16,326],[3,14,192],[5,2,506],[3,18,106],[4,6,427],[4,4,481],[4,7,446],[4,5,373],[3,17,201],[4,9,403],[5,1,572],[4,13,396],[4,11,401],[3,15,177],[5,3,543]]],["w-pinehurst-no-2","Pinehurst No. 2","USA","North America","Blue","yds","https://www.golfpass.com/courses/14999-pinehurst-resort-country-club-no-2/scorecard-and-layout",[[4,11,393],[4,3,439],[4,9,350],[4,1,474],[5,15,508],[3,5,203],[4,7,393],[5,17,469],[3,13,174],[5,18,580],[4,8,455],[4,10,419],[4,6,375],[4,2,433],[3,12,183],[5,16,513],[3,14,185],[4,4,415]]],["w-tpc-sawgrass-stadium","TPC Sawgrass Stadium","USA","North America","The Players","yds","https://www.golfpass.com/courses/15881-tpc-sawgrass-the-players-stadium-course/scorecard-and-layout",[[4,11,424],[5,15,555],[3,17,182],[4,9,387],[4,3,469],[4,13,413],[4,1,450],[3,7,236],[5,5,601],[4,12,419],[5,8,573],[4,16,365],[3,18,183],[4,4,485],[4,6,470],[5,10,537],[3,14,141],[4,2,462]]],["w-bethpage-black","Bethpage Black","USA","North America","Blue","yds","https://www.golfingrecord.com/golf-scorecard/1a35a4d6-2c04-475c-ab24-7d4669503607",[[4,8,430],[4,16,389],[3,18,230],[5,2,517],[4,4,478],[4,10,408],[4,6,553],[3,14,210],[4,12,460],[4,9,502],[4,11,435],[4,7,501],[5,3,608],[3,17,161],[4,1,478],[4,5,490],[3,13,207],[4,15,411]]],["w-torrey-pines-south","Torrey Pines South","USA","North America","Black","yds","https://www.golfpass.com/courses/16418-south-at-torrey-pines-municipal-golf-course/scorecard-and-layout",[[4,5,451],[4,15,389],[3,13,201],[4,3,490],[4,11,454],[5,9,564],[4,1,462],[3,17,177],[5,7,615],[4,16,454],[3,14,225],[4,2,505],[5,6,621],[4,8,437],[4,12,517],[3,18,227],[4,4,443],[5,10,570]]],["w-whistling-straits","Whistling Straits","USA","North America","Black","yds","https://www.golfpass.com/courses/14635-straits-golf-course-at-whistling-straits/scorecard-and-layout",[[4,15,493],[5,7,597],[3,17,188],[4,1,494],[5,5,603],[4,13,409],[3,9,221],[4,3,506],[4,11,442],[4,12,391],[5,6,645],[3,18,163],[4,14,402],[4,16,396],[4,4,503],[5,10,568],[3,8,249],[4,2,520]]],["w-kiawah-island-ocean","Kiawah Island Ocean","USA","North America","Championship","yds","https://www.golfpass.com/courses/15020-the-ocean-course-at-kiawah-island-golf-resort/scorecard-and-layout",[[4,15,400],[5,3,560],[4,9,390],[4,1,476],[3,11,212],[4,13,486],[5,7,565],[3,17,198],[4,5,496],[4,16,439],[5,8,587],[4,10,472],[4,2,484],[3,14,235],[4,18,442],[5,4,604],[3,12,223],[4,6,509]]],["w-kingston-heath","Kingston Heath","Australia","Asia-Pacific & Africa","Blue","yds","https://www.golfpass.com/courses/18554-kingston-heath-golf-club/scorecard-and-layout",[[4,4,457],[4,8,384],[4,16,294],[4,15,390],[3,11,189],[4,2,430],[5,18,505],[4,7,435],[4,14,361],[3,17,139],[4,3,416],[5,9,557],[4,13,354],[5,10,564],[3,12,155],[4,1,428],[4,5,460],[4,6,428]]],["w-cape-kidnappers","Cape Kidnappers","New Zealand","Asia-Pacific & Africa","Blue","yds","https://www.golfpass.com/courses/17408-cape-kidnappers-golf-course/scorecard-and-layout",[[4,9,440],[5,13,540],[3,15,212],[5,11,584],[4,1,420],[3,7,225],[4,3,453],[3,17,182],[4,5,404],[4,10,470],[3,18,224],[4,14,460],[3,16,130],[4,12,348],[5,2,650],[5,4,500],[4,6,463],[4,8,480]]],["w-fancourt-links","Fancourt Links","South Africa","Asia-Pacific & Africa","Black","yds","https://www.golfpass.com/courses/18117-fancourt-hotel-and-country-club-estate-the-links-course/scorecard-and-layout",[[4,16,396],[3,6,236],[4,2,469],[4,8,494],[5,18,549],[4,14,341],[4,4,476],[3,12,202],[5,10,609],[4,3,408],[3,17,161],[4,1,481],[5,13,533],[4,15,361],[4,5,477],[5,7,584],[3,9,186],[5,11,616]]],["w-kasumigaseki-east","Kasumigaseki East","Japan","Asia-Pacific & Africa","Tournament","yds","https://www.golfpass.com/courses/39052-kasumigaseki-country-club-east-course/scorecard-and-layout",[[4,9,411],[4,15,381],[4,3,459],[3,13,237],[5,1,640],[4,7,386],[3,11,217],[5,5,586],[4,17,521],[3,16,189],[4,10,461],[4,4,499],[4,14,398],[5,2,632],[4,8,403],[3,12,203],[4,6,343],[4,18,500]]],["w-sentosa-serapong","Sentosa Serapong","Singapore","Asia-Pacific & Africa","Championship","m","https://www.sentosagolf.com/the-serapong/",[[4,13,390],[3,17,154],[4,1,453],[5,5,537],[4,3,444],[4,7,406],[5,9,537],[3,15,198],[4,11,414],[4,12,368],[4,14,377],[5,18,451],[4,2,412],[3,10,185],[4,4,392],[4,6,377],[3,16,167],[5,8,515]]]];
-var WORLD = WORLD_RAW.map(function (w) { return { id: w[0], name: w[1], country: w[2], region: w[3], tee: w[4], units: w[5], src: w[6], builtin: true, world: true, holes: w[7].map(function (x) { return { par: x[0], si: x[1], yds: x[2] }; }) }; });
+var WORLD_RATINGS = {
+  'w-stowmarket-white': [{ n: 'Men', cr: 69.9, sl: 122 }],
+  'w-stowmarket-yellow': [{ n: 'Men', cr: 68.8, sl: 120 }, { n: 'Women', cr: 74.1, sl: 126 }],
+  'w-stowmarket-red-men': [{ n: 'Men', cr: 66.1, sl: 119 }],
+  'w-stowmarket-red-women': [{ n: 'Women', cr: 71.5, sl: 121 }]
+};
+var WORLD = WORLD_RAW.map(function (w) { return { id: w[0], name: w[1], country: w[2], region: w[3], tee: w[4], units: w[5], src: w[6], builtin: true, world: true, ratings: WORLD_RATINGS[w[0]] || [], holes: w[7].map(function (x) { return { par: x[0], si: x[1], yds: x[2] }; }) }; });
 var REGIONS = ['All', 'Britain & Ireland', 'Europe', 'North America', 'Asia-Pacific & Africa', 'My courses', 'Samples'];
 function courseRegion(c) { return c.world ? c.region : c.builtin ? 'Samples' : 'My courses'; }
 function unit(c) { return c.units === 'm' ? 'm' : 'yds'; }
@@ -321,6 +343,10 @@ function save() { try { localStorage.setItem(KEY, JSON.stringify({ state: state,
 var $app = document.getElementById('app');
 function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 function allCourses() { return BUILTIN.concat(WORLD, custom, remote); }
+function parOf(c) { return c.holes.reduce(function (t, h) { return t + h.par; }, 0); }
+function ratingFor(c, p) { var r = c.ratings || []; return r.length ? r[Math.min(Math.max(+p.rs || 0, 0), r.length - 1)] : null; }
+function calcFor(p) { var c = course(); return p.idx == null ? null : courseHcp(p.idx, parOf(c), c.holes.length, ratingFor(c, p), state.allow || 100); }
+function recalcHcps() { state.players.forEach(function (p) { var r = calcFor(p); if (r) p.hcp = Math.max(-10, Math.min(54, r.ph)); }); }
 function course() { return allCourses().filter(function (c) { return c.id === state.courseId; })[0] || BUILTIN[0]; }
 function getScore(pid, i) { var a = state.scores[pid]; return a && a[i] != null ? a[i] : null; }
 function setScore(pid, i, v) {
@@ -475,13 +501,21 @@ function setupView() {
   h += '<section class="panel"><h2>Players</h2>';
   state.players.forEach(function (p, i) {
     var team = teamOf(p, i);
+    var cc = course(), rsets = cc.ratings || [];
     h += '<div class="row"><label class="f grow">Name<input type="text" id="pn-' + p.id + '" data-f="pname" data-p="' + p.id + '" value="' + esc(p.name) + '"></label>' +
+      '<label class="f" style="width:84px">Index<input type="text" inputmode="decimal" id="pi-' + p.id + '" data-f="pidx" data-p="' + p.id + '" value="' + (p.idx == null ? '' : esc(fmtIdx(p.idx))) + '" placeholder="optional" autocomplete="off"></label>' +
       '<label class="f" style="width:96px">Handicap<input type="number" inputmode="numeric" id="ph-' + p.id + '" data-f="phcp" data-p="' + p.id + '" value="' + p.hcp + '" min="-10" max="54"></label>' +
       (state.pairs ? '<label class="f" style="width:96px">Team<select id="pt-' + p.id + '" data-f="pteam" data-p="' + p.id + '">' + [0, 1, 2].map(function (t) { return '<option value="' + t + '"' + (t === team ? ' selected' : '') + '>Team ' + (t + 1) + '</option>'; }).join('') + '</select></label>' : '') +
+      (rsets.length > 1 ? '<label class="f" style="width:110px">Tee rating<select id="pr-' + p.id + '" data-f="prs" data-p="' + p.id + '">' + rsets.map(function (r, k) { return '<option value="' + k + '"' + (k === (+p.rs || 0) ? ' selected' : '') + '>' + esc(r.n || 'Standard') + '</option>'; }).join('') + '</select></label>' : '') +
       (state.players.length > 1 ? '<button class="btn small danger" data-a="delp" data-p="' + p.id + '" aria-label="Remove ' + esc(p.name) + '">Remove</button>' : '') + '</div>';
+    var cf = calcFor(p);
+    if (cf) h += '<p class="hint calc">Index ' + esc(fmtIdx(p.idx)) + ' \u2192 course handicap <b>' + cf.ch + '</b>' + ((state.allow || 100) < 100 ? ' \u2192 playing handicap (' + (state.allow || 100) + '%) <b>' + cf.ph + '</b>' : '') + '. Used as ' + esc(p.name) + '\u2019s handicap.</p>';
   });
   if (state.players.length < 6) h += '<div><button class="btn small" data-a="addp">Add player</button></div>';
-  h += '<p class="hint">Use the strokes each player receives over a full round on this course (their playing handicap). ' + (state.pairs ? 'Players on the same team form a pair, and two teams of two make a four-ball. ' : '') + 'Strokes are given on the holes with the lowest stroke index first.</p></section>';
+  var c0 = course(), r0 = (c0.ratings || [])[0];
+  h += '<label class="f">Handicap allowance<select data-f="allow">' + [100, 95, 90, 85, 80].map(function (a) { return '<option value="' + a + '"' + ((state.allow || 100) === a ? ' selected' : '') + '>' + a + '%' + (a === 100 ? ' (full)' : '') + '</option>'; }).join('') + '</select></label>' +
+    '<p class="hint">' + (r0 ? 'This course has ' + (c0.ratings.length > 1 ? 'ratings for ' + c0.ratings.map(function (r) { return esc(r.n || 'Standard') + ' ' + r.cr + '/' + r.sl; }).join(', ') : 'rating ' + r0.cr + ' and slope ' + r0.sl) + ' (rating/slope). Type a player\u2019s <b>Handicap Index</b> (use + for a plus handicap) and their handicap for this course is worked out for you. ' : 'This course has no rating or slope saved, so an index is used as it is. Add them with Edit this course to get a proper course handicap. ') + 'Typing a Handicap yourself switches the automatic calculation off for that player.</p>' +
+    '<p class="hint">Use the strokes each player receives over a full round on this course (their playing handicap). ' + (state.pairs ? 'Players on the same team form a pair, and two teams of two make a four-ball. ' : '') + 'Strokes are given on the holes with the lowest stroke index first.</p></section>';
 
   var fm = state.format;
   var fmts = state.pairs ? [['bbmatch', 'Match (better ball)'], ['bbstable', 'Stableford (better ball)'], ['combined', 'Combined stableford']] : [['stroke', 'Strokeplay'], ['stableford', 'Stableford'], ['match', 'Matchplay'], ['skins', 'Skins']];
@@ -519,6 +553,8 @@ function editorView() {
     '<label class="f">Course name<input type="text" id="ename" data-e="name" value="' + esc(ed.name) + '"></label>' +
     '<div class="seg" style="grid-template-columns:repeat(2,1fr)"><button data-a="setn" data-v="9" aria-pressed="' + (n === 9) + '">9 holes</button><button data-a="setn" data-v="18" aria-pressed="' + (n === 18) + '">18 holes</button></div>' +
     '<p class="hint">Par is needed. Stroke index (SI) and distance are optional: leave SI blank and add it later, and your scores are kept. No handicap strokes are given on a hole until it has an SI. Each SI from 1 to ' + n + ' can be used once.</p>' +
+    '<h2 style="margin-top:14px">Handicap rating (optional)</h2><p class="hint">The course rating and slope rating from the scorecard turn a Handicap Index into a course handicap. Leave blank if you do not have them. Add a second row if men and women use different ratings.</p>' +
+    [0, 1].map(function (k) { var r = ed.ratings[k] || {}; return '<div class="row"><label class="f grow">Name<input type="text" data-e="rn" data-i="' + k + '" value="' + esc(r.n || '') + '" placeholder="' + (k ? 'e.g. Women' : 'e.g. Men') + '"></label><label class="f" style="width:96px">Rating<input type="text" inputmode="decimal" data-e="rcr" data-i="' + k + '" value="' + (r.cr || '') + '" placeholder="e.g. 69.9"></label><label class="f" style="width:84px">Slope<input type="text" inputmode="numeric" data-e="rsl" data-i="' + k + '" value="' + (r.sl || '') + '" placeholder="e.g. 122"></label></div>'; }).join('') +
     '<div class="scroll edtable"><table><thead><tr><th class="l">Hole</th><th>Par</th><th>SI</th><th>' + unit(ed) + '</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
     (edErr ? '<p class="err">' + esc(edErr) + '</p>' : '') +
     '<div class="row"><button class="btn primary" data-a="savecourse">Save course</button><button class="btn" data-a="cancelcourse">Cancel</button>' +
@@ -755,8 +791,8 @@ function clearScores() {
 function startEditor(copy, isNew) {
   var c = course();
   state.tab = 'setup';
-  if (isNew) ed = { id: null, isNew: true, units: 'yds', name: '', holes: Array.from({ length: 18 }, function () { return { par: 4, si: 0, yds: 0 }; }) };
-  else ed = { id: c.builtin ? null : c.id, isNew: c.builtin, builtinCopy: c.builtin, units: c.units || 'yds', name: c.builtin ? c.name + ' (edited)' : c.name, holes: c.holes.map(function (h) { return { par: h.par, si: h.si, yds: h.yds }; }) };
+  if (isNew) ed = { id: null, isNew: true, units: 'yds', name: '', ratings: [], holes: Array.from({ length: 18 }, function () { return { par: 4, si: 0, yds: 0 }; }) };
+  else ed = { id: c.builtin ? null : c.id, isNew: c.builtin, builtinCopy: c.builtin, ratings: (c.ratings || []).map(function (r) { return { n: r.n, cr: r.cr, sl: r.sl }; }), units: c.units || 'yds', name: c.builtin ? c.name + ' (edited)' : c.name, holes: c.holes.map(function (h) { return { par: h.par, si: h.si, yds: h.yds }; }) };
   edErr = ''; notice = ''; render();
 }
 function saveEditor() {
@@ -771,7 +807,15 @@ function saveEditor() {
       seen[h.si] = true;
     }
   }
-  var obj = { id: ed.id || 'c' + Date.now(), name: name, units: ed.units, holes: ed.holes.map(function (h) { return { par: +h.par, si: +h.si, yds: +h.yds || 0 }; }) };
+  var rts = [];
+  for (var q = 0; q < 2; q++) {
+    var rr = ed.ratings[q]; if (!rr || (rr.cr === '' || rr.cr == null) && (rr.sl === '' || rr.sl == null)) continue;
+    var cr = parseFloat(rr.cr), sl = parseInt(rr.sl, 10);
+    if (!(cr >= 55 && cr <= 85)) { edErr = 'Course rating should be between 55 and 85, for example 69.9.'; return render(); }
+    if (!(sl >= 55 && sl <= 155)) { edErr = 'Slope rating should be between 55 and 155, for example 122.'; return render(); }
+    rts.push({ n: (rr.n || (q ? 'Women' : 'Standard')).slice(0, 20), cr: Math.round(cr * 10) / 10, sl: sl });
+  }
+  var obj = { id: ed.id || 'c' + Date.now(), name: name, units: ed.units, ratings: rts, holes: ed.holes.map(function (h) { return { par: +h.par, si: +h.si, yds: +h.yds || 0 }; }) };
   var idx = custom.map(function (x) { return x.id; }).indexOf(obj.id);
   if (idx >= 0) custom[idx] = obj; else custom.push(obj);
   if ((state.courseId !== obj.id && !ed.builtinCopy) || course().holes.length !== n) clearScores();
@@ -820,6 +864,7 @@ document.addEventListener('click', function (e) {
       else ed.holes = ed.holes.concat(Array.from({ length: 9 }, function () { return { par: 4, si: 0, yds: 0 }; })).map(function (h) { return { par: h.par, si: 0, yds: h.yds }; });
     }
   }
+  recalcHcps();
   if (live && SETUP_ACTS[a]) liveSetup();
   render();
 });
@@ -834,7 +879,9 @@ document.addEventListener('change', function (e) {
   var t = e.target, f = t.dataset.f, en = t.dataset.e;
   if (isRO()) return;
   if (en) {
-    if (en === 'name') ed.name = t.value; else ed.holes[+t.dataset.i][en] = +t.value;
+    if (en === 'name') ed.name = t.value;
+    else if (en === 'rn' || en === 'rcr' || en === 'rsl') { var k2 = +t.dataset.i; ed.ratings[k2] = ed.ratings[k2] || { n: '', cr: '', sl: '' }; ed.ratings[k2][en === 'rn' ? 'n' : en === 'rcr' ? 'cr' : 'sl'] = en === 'rn' ? t.value.trim().slice(0, 20) : t.value.replace(',', '.').trim(); }
+    else ed.holes[+t.dataset.i][en] = +t.value;
     return;
   }
   if (!f || f === 'libq') return;
@@ -842,9 +889,13 @@ document.addEventListener('change', function (e) {
   if (f === 'course') { state.courseId = t.value; clearScores(); notice = 'Course changed. Scores were cleared for the new course.'; }
   else if (f === 'pteam') { var p3 = pl(t.dataset.p); if (p3) p3.team = +t.value; }
   else if (f === 'pname') { var p1 = pl(t.dataset.p); if (p1) p1.name = t.value.trim() || p1.name; }
-  else if (f === 'phcp') { var p2 = pl(t.dataset.p); if (p2) { var v = parseInt(t.value, 10); p2.hcp = isNaN(v) ? 0 : Math.max(-10, Math.min(54, v)); } }
+  else if (f === 'pidx') { var p5 = pl(t.dataset.p); if (p5) { var iv = parseIdx(t.value); if (!t.value.trim()) delete p5.idx; else if (iv == null) notice = 'Enter the index like 12.4, or +1.2 for a plus handicap (between +10 and 54).'; else p5.idx = iv; } }
+  else if (f === 'allow') state.allow = +t.value || 100;
+  else if (f === 'prs') { var p6 = pl(t.dataset.p); if (p6) p6.rs = +t.value; }
+  else if (f === 'phcp') { var p2 = pl(t.dataset.p); if (p2) { var v = parseInt(t.value, 10); p2.hcp = isNaN(v) ? 0 : Math.max(-10, Math.min(54, v)); delete p2.idx; } }
   else if (f === 'matchA') { state.matchA = t.value; if (state.matchB === t.value) state.matchB = ''; }
   else if (f === 'matchB') { state.matchB = t.value; if (state.matchA === t.value) state.matchA = ''; }
+  recalcHcps();
   if (live && !isRO()) liveSetup();
   render();
 });
@@ -1094,7 +1145,9 @@ function tPlayers(t) {
 }
 function tSettings(t) { return tlPanel(t) + tSettings0(t); }
 function tSettings0(t) {
-  var out = '<section class="panel"><h2>Tournament</h2><label class="f">Name<input type="text" data-tf="tname" value="' + esc(t.name) + '"></label><div class="row">';
+  var out = '<section class="panel"><h2>Tournament</h2><label class="f">Name<input type="text" data-tf="tname" value="' + esc(t.name) + '"></label>' +
+    '<p class="hint">Start over without retyping everyone: <b>Clear all results</b> keeps the players' + (t.kind === 'cup' ? ' and teams' : '') + ' and removes every result' + (t.kind === 'cup' ? ' from the sessions' : ', score and bracket') + '.</p><div class="row">' +
+    (tAsk === 'resetres' ? '<span class="err">Remove all results?</span><button class="btn small danger" data-ta="resetresok">Yes, clear them</button><button class="btn small" data-ta="ask" data-v="">Cancel</button>' : '<button class="btn small" data-ta="ask" data-v="resetres">Clear all results</button>') + '</div><div class="row">';
   if (tAsk === 'delT') out += '<span class="err">Delete this tournament and all its results?</span><button class="btn small danger" data-ta="delTok">Yes, delete</button><button class="btn small" data-ta="ask" data-v="">Cancel</button>';
   else out += '<button class="btn small danger" data-ta="ask" data-v="delT">Delete tournament</button>';
   return out + '</div></section>';
@@ -1285,6 +1338,13 @@ function tourRender() {
   tsave(); tlHook();
 }
 
+function resetResults(t) {
+  if (t.kind === 'cup') { t.cup.sessions.forEach(function (s) { s.matches.forEach(function (m) { m.res = null; }); }); return; }
+  t.rr.matches.forEach(function (m) { m.res = null; });
+  if (t.ltype === 'simple') t.rr.matches = [];
+  (t.rounds || []).forEach(function (r) { r.scores = {}; });
+  t.ko = null;
+}
 function setRes(t, scope, id, v) {
   var m, cur;
   if (scope === 'rr') { m = t.rr.matches.filter(function (x) { return x.id === id; })[0]; if (!m) return; m.res = (m.res && m.res.w === v) ? null : { w: v, txt: m.res ? m.res.txt : '' }; }
@@ -1354,6 +1414,7 @@ document.addEventListener('click', function (e) {
   }
   else if (t && a === 'delsessok') { t.cup.sessions = t.cup.sessions.filter(function (s) { return s.id !== el.dataset.s; }); tAsk = ''; }
   else if (a === 'dismiss') tNote = '';
+  else if (t && a === 'resetresok') { tAsk = ''; resetResults(t); tNote = 'All results cleared.'; }
   else if (a === 'tljoin') tlJoin((document.getElementById('tl-join') || {}).value);
   else if (t && a === 'tlstart') { tlStart(t); return; }
   else if (t && a === 'tlcopy') { try { navigator.clipboard.writeText(t.code).then(function () { tNote = 'Code copied.'; tRefresh(); }, function () { tNote = 'The code is ' + t.code + '.'; tRefresh(); }); } catch (e2) { tNote = 'The code is ' + t.code + '.'; } return; }
@@ -1739,12 +1800,12 @@ var HELP = [
     h: '<ul><li>Each player has a <b>−</b> and <b>+</b> button. The first tap on <b>+</b> sets par for the hole, then it counts up.</li><li><b>Pick up</b> marks a hole as not completed (shown as X). A picked-up hole scores 0 points in stableford, cannot win a skin, and loses a matchplay hole. Tap <b>Undo pick up</b> to reverse it.</li><li>The numbered strip lets you jump to any hole, and <b>Previous hole</b> / <b>Next hole</b> move one at a time. You can go back and fix any score at any time.</li><li>Each hole shows its par, stroke index, and how many strokes each player gets there.</li></ul>' },
   { id: 'course', t: 'Courses, stroke index and adding your own', k: 'course search region world stowmarket stroke index si add edit copy yards 9 holes 18',
     h: '<ul><li>Use the search box or the region buttons to find a course. A few courses are built in, including Stowmarket Golf Club.</li><li><b>Stroke index</b> (SI) says which holes receive strokes first (1 = hardest). If a course has none, scoring still works but nobody gets handicap strokes until you add it.</li><li><b>Add a course</b> lets you type in the par, stroke index and yardage for each hole, for 9 or 18 holes. You can leave the stroke index blank and fill it in later: open the course and press <b>Edit this course</b> (built-in courses say <b>Copy &amp; edit</b>), then <b>Add stroke index</b>.</li><li>Each stroke index from 1 to 18 should be used once. The app warns you if it is not.</li></ul>' },
-  { id: 'hcp', t: 'Handicaps and how strokes are given', k: 'handicap strokes playing handicap net lowest allowance',
-    h: '<ul><li>Enter each player’s <b>playing handicap</b> for this course: the number of strokes they receive over a full round. If your competition uses an allowance (for example 90%), enter the reduced figure.</li><li>Strokes are given on the holes with the lowest stroke index first. A handicap above 18 gives a second stroke on the hardest holes.</li><li><b>Matchplay, four-ball and net skins</b> give strokes <b>off the lowest handicap</b> in the match. Strokeplay and stableford use each player’s full handicap.</li></ul>' },
+  { id: 'hcp', t: 'Handicaps and how strokes are given', k: 'handicap index slope rating course handicap strokes playing handicap net lowest allowance',
+    h: '<ul><li><b>Handicap Index:</b> type a player\u2019s index (use + for a plus handicap, e.g. +1.2) and the app works out their handicap for the chosen course using its course rating and slope: index \u00d7 slope \u00f7 113 + (rating \u2212 par), rounded. It updates by itself if you change course or tees. Where a course has separate men\u2019s and women\u2019s ratings, choose the Tee rating for each player. Nine-hole courses use half the index.</li><li><b>Allowance:</b> choose 100%, 95%, 90%, 85% or 80% and every calculated handicap is reduced to match. Typing a Handicap number yourself switches the automatic calculation off for that player.</li><li><b>Your own course:</b> add the course rating and slope under Handicap rating when you edit or add a course. Without them the index is used as it is.</li><li>Enter each player’s <b>playing handicap</b> for this course: the number of strokes they receive over a full round. If your competition uses an allowance (for example 90%), enter the reduced figure.</li><li>Strokes are given on the holes with the lowest stroke index first. A handicap above 18 gives a second stroke on the hardest holes.</li><li><b>Matchplay, four-ball and net skins</b> give strokes <b>off the lowest handicap</b> in the match. Strokeplay and stableford use each player’s full handicap.</li></ul>' },
   { id: 'formats', t: 'Scoring formats explained', k: 'strokeplay stableford matchplay skins pairs better ball combined four-ball foursomes format carry gross net',
     h: '<p><b>Individuals</b></p><ul><li><b>Strokeplay:</b> lowest total wins. Both gross and net (gross minus handicap strokes) are shown.</li><li><b>Stableford:</b> net par scores 2 points, a net birdie 3, a net bogey 1, anything worse 0. Most points wins.</li><li><b>Matchplay:</b> two players, holes won or lost, shown as “2 up” or “3&amp;2”. The higher handicap gets the difference in strokes. With more than two players, choose which two are in the match.</li><li><b>Skins:</b> the lowest score on a hole wins a skin; a tie wins nothing. Choose <b>Net or Gross</b> and <b>Carry over or No carry</b>. With carry over, a tied hole’s skin rolls on to the next hole. A hole only counts once everyone has a score on it.</li></ul><p><b>Pairs</b> (switch Individuals to Pairs on the Setup tab, then give players a Team 1/2/3 each. Two teams of two make a four-ball.)</p><ul><li><b>Match (better ball):</b> each hole goes to the pair with the lower better net score.</li><li><b>Stableford (better ball):</b> a pair scores the higher stableford points of its two partners.</li><li><b>Combined stableford:</b> both partners’ stableford points are added together.</li></ul>' },
   { id: 'live', t: 'Sharing a live round', k: 'live round share code join leaderboard everyone phone host end',
-    h: '<ol><li>On the Setup tab, find the <b>Live round</b> panel and press <b>Start a live round</b>.</li><li>You get a 6-character <b>code</b>. Tell your playing partners.</li><li>They open the app, enter the code under <b>Join with a code</b> and press <b>Join</b>. Joining replaces whatever round is on their screen.</li><li>Everyone sees scores and the leaderboard update as they are entered, and anyone with the code can enter scores.</li></ol><p>The host can <b>End round</b> for everyone. Anyone else can <b>Leave round</b> and keep a copy of the last scores. If you see “Offline?” or “Trouble saving”, your phone has lost signal: your last change stays on your screen and sends when you are back online.</p><p>Sharing inside the Claude app works automatically. In the installed app it needs a free Firebase database (see “Setting up the sharing server”).</p>' },
+    h: '<ol><li>On the Setup tab, find the <b>Live round</b> panel and press <b>Start a live round</b>.</li><li>You get a 6-character <b>code</b>. Tell your playing partners.</li><li>They open the app, enter the code under <b>Join with a code</b> and press <b>Join</b>. Joining replaces whatever round is on their screen.</li><li>Everyone sees scores and the leaderboard update as they are entered, and anyone with the code can enter scores.</li></ol><p>The host can <b>End round</b> for everyone, choosing to keep the final scores on screen or to <b>clear</b> them (handy if you finish early and want a clean start). Anyone else can <b>Leave round</b> and keep a copy of the last scores. If you see “Offline?” or “Trouble saving”, your phone has lost signal: your last change stays on your screen and sends when you are back online.</p><p>Sharing inside the Claude app works automatically. In the installed app it needs a free Firebase database (see “Setting up the sharing server”).</p>' },
   { id: 'tour', t: 'Tournaments: the basics', k: 'tournament league knockout ryder cup create open delete players handicap',
     h: '<ul><li>Press <b>Tournaments</b> at the top of the app. Press <b>Single round</b> to come back.</li><li>Choose a type: <b>League (+ knockout)</b>, <b>Knockout</b> or <b>Ryder Cup style</b>, give it a name and press <b>Create tournament</b>.</li><li>You can add players one at a time, or paste a list with <b>Add several at once</b>: one name per line, with the handicap after a comma (for example <i>Dave, 12</i>).</li><li>Results are recorded per match: tap the winner, or <b>Halved</b>, and optionally type the margin such as 3&amp;2.</li><li>Tournaments are saved on your phone. You can run several at once from the list under <b>Your tournaments</b>. Delete one from its Players (or Teams) tab.</li></ul>' },
   { id: 'league', t: 'League types', k: 'league simple round-robin stableford season order of merit points table fixtures best rounds',
@@ -1760,7 +1821,7 @@ var HELP = [
   { id: 'server', t: 'Setting up the sharing server (Firebase)', k: 'firebase realtime database sharing server address rules setup installed app paste',
     h: '<p>Only needed for live sharing in the installed app, and only once. If your copy of the app already has a built-in server you can skip the address step: you only need to make sure the database <b>rules</b> (step 3) are published.</p><ol><li>Go to <b>console.firebase.google.com</b>, sign in with a Google account and create a project (any name).</li><li>Open <b>Build › Realtime Database › Create Database</b>, pick a nearby location and choose <b>locked mode</b>.</li><li>On the <b>Rules</b> tab, replace the text with the rules from the README (they allow read and write only for people who know a round or tournament code) and press <b>Publish</b>.</li><li>On the <b>Data</b> tab copy the address at the top, which ends in <i>firebaseio.com</i> or <i>firebasedatabase.app</i>.</li><li>In the app, paste it under <b>Sharing server address</b> (in the Live round panel on Setup, or on the Tournaments screen) and press <b>Save</b>. Do this on each phone.</li></ol><p>The server stays free for this kind of use. Keep your codes within your group, since anyone with a code can read and change that round.</p>' },
   { id: 'faq', t: 'Questions and problems', k: 'faq problem trouble not working fix wrong score lost data offline update clear reset cannot join no live round code',
-    h: '<dl><dt>I entered a score on the wrong hole or player.</dt><dd>Go back to that hole (numbered strip or Previous hole) and change it with − and +.</dd><dt>A player is getting no strokes.</dt><dd>Check their handicap, and check the course has a stroke index (Setup › Hole details). Without one nobody receives strokes.</dd><dt>“No live round found with that code.”</dt><dd>Check the code (letters and numbers only), or the host may have ended the round.</dd><dt>Scores are not appearing on the other phone.</dt><dd>Both phones need signal. Look at the status at the top (Live, Connecting, Offline?). Leave and rejoin with the code if it stays stuck.</dd><dt>Live sharing says it needs a server address.</dt><dd>In the installed app, follow “Setting up the sharing server”. Inside Claude it works automatically.</dd><dt>Did I lose my round when I closed the app?</dt><dd>No. Rounds and tournaments are saved on the phone. Clearing your browser’s site data deletes them.</dd><dt>I can’t change anything and it says Watching.</dt><dd>You have view-only access to that shared round or tournament. Ask the host for permission to edit.</dd><dt>The app looks out of date after an update.</dt><dd>Close it completely and reopen it. If it still looks old, open the web address in the browser once, then reopen the app.</dd><dt>Does it work without signal?</dt><dd>Yes, scoring, courses and tournaments work offline once installed. Live sharing needs signal.</dd><dt>How many players?</dt><dd>Up to 6 in a round. Tournaments can have many more (knockouts up to 32 qualifiers).</dd></dl>' },
+    h: '<dl><dt>I entered a score on the wrong hole or player.</dt><dd>Go back to that hole (numbered strip or Previous hole) and change it with − and +.</dd><dt>A player is getting no strokes.</dt><dd>Check their handicap, and check the course has a stroke index (Setup › Hole details). Without one nobody receives strokes.</dd><dt>“No live round found with that code.”</dt><dd>Check the code (letters and numbers only), or the host may have ended the round.</dd><dt>Scores are not appearing on the other phone.</dt><dd>Both phones need signal. Look at the status at the top (Live, Connecting, Offline?). Leave and rejoin with the code if it stays stuck.</dd><dt>Live sharing says it needs a server address.</dt><dd>In the installed app, follow “Setting up the sharing server”. Inside Claude it works automatically.</dd><dt>Did I lose my round when I closed the app?</dt><dd>No. Rounds and tournaments are saved on the phone. Clearing your browser’s site data deletes them.</dd><dt>I can’t change anything and it says Watching.</dt><dd>You have view-only access to that shared round or tournament. Ask the host for permission to edit.</dd><dt>The app looks out of date after an update.</dt><dd>Close it completely and reopen it. If it still looks old, open the web address in the browser once, then reopen the app.</dd><dt>How do I start a tournament over?</dt><dd>Open the Players (or Teams) tab and use <b>Clear all results</b>. It keeps the players and teams but removes every result, score and bracket. <b>Reset bracket</b> on the Knockout tab redraws just the bracket, and tapping a winner a second time undoes that one result.</dd><dt>How do I start a single round over?</dt><dd>On the Setup tab press <b>Clear scores</b>. When you end a live round you can also choose <b>End and clear scores</b>.</dd><dt>Does it work without signal?</dt><dd>Yes, scoring, courses and tournaments work offline once installed. Live sharing needs signal.</dd><dt>How many players?</dt><dd>Up to 6 in a round. Tournaments can have many more (knockouts up to 32 qualifiers).</dd></dl>' },
   { id: 'data', t: 'Your data', k: 'data privacy storage saved device codes',
     h: '<p>Rounds, courses and tournaments are stored in your phone’s browser storage, not on a server. When you share something live, a copy of that round or tournament is stored in the sharing database under its code until the host ends it. The app does not collect accounts, location or anything else.</p>' }
 ];
@@ -1874,7 +1935,8 @@ function applyNorm(nd) {
     if (ix >= 0) remote[ix] = rc; else remote.push(rc);
   }
   state.courseId = nd.courseId; state.format = nd.format; state.pairs = nd.pairs; state.skinsNet = nd.skinsNet; state.skinsCarry = nd.skinsCarry; state.matchA = nd.matchA; state.matchB = nd.matchB;
-  state.players = nd.players.map(function (p) { return { id: p.id, name: p.name, hcp: p.hcp, team: p.team }; });
+  var oldP = {}; state.players.forEach(function (q) { oldP[q.id] = q; });
+  state.players = nd.players.map(function (p) { var o = oldP[p.id], r = { id: p.id, name: p.name, hcp: p.hcp, team: p.team }; if (o && o.idx != null && o.hcp === p.hcp) { r.idx = o.idx; r.rs = o.rs; } return r; });
   state.scores = {};
   nd.players.forEach(function (p, k) { state.scores[p.id] = nd.scores[k].slice(); });
 }
@@ -2003,10 +2065,10 @@ function joinLive(raw) {
   notice = ''; attach(code, { joining: true });
 }
 function leaveLive(msg) { detach(); notice = msg || ''; render(); }
-function endRound() {
+function endRound(clear) {
   if (!live) return;
   var ref = live.ref; endAsk = false;
-  ref.delete().then(function () { leaveLive('The round has ended for everyone. This screen keeps the final scores.'); })
+  ref.delete().then(function () { leaveLive(clear ? 'The round has ended for everyone. Your scores have been cleared.' : 'The round has ended for everyone. This screen keeps the final scores.'); if (clear) { clearScores(); render(); } })
     .catch(function () { notice = 'Could not end the round. Try again.'; render(); });
 }
 function copyCode() {
@@ -2022,7 +2084,8 @@ function liveClick(a, t) {
   if (a === 'leavelive') { leaveLive('You left the round. This screen keeps the scores.'); return true; }
   if (a === 'endlive') { endAsk = true; render(); return true; }
   if (a === 'endno') { endAsk = false; render(); return true; }
-  if (a === 'endyes') { endRound(); return true; }
+  if (a === 'endyes') { endRound(false); return true; }
+  if (a === 'endclear') { endRound(true); return true; }
   if (a === 'copycode') { copyCode(); return true; }
   if (a === 'dismissflash') { flash = ''; render(); return true; }
   return false;
@@ -2048,7 +2111,7 @@ function livePanel() {
   var host = !!myId && myId === live.host;
   return h + '<div class="big code">' + esc(live.code) + '</div><p class="hint">' + statusText() + ' Players open this page and enter the code, or open the link with #r-' + esc(live.code) + ' on the end.</p>' +
     '<div class="row"><button class="btn small" data-a="copycode">Copy code</button><button class="btn small" data-a="leavelive">Leave round</button>' +
-    (host ? (endAsk ? '<button class="btn small danger" data-a="endyes">Yes, end it for everyone</button><button class="btn small" data-a="endno">Keep it</button>' : '<button class="btn small danger" data-a="endlive">End round</button>') : '') + '</div></section>';
+    (host ? (endAsk ? '<span class="err">End the round for everyone?</span><button class="btn small danger" data-a="endyes">End, keep scores</button><button class="btn small danger" data-a="endclear">End and clear scores</button><button class="btn small" data-a="endno">Keep it going</button>' : '<button class="btn small danger" data-a="endlive">End round</button>') : '') + '</div></section>';
 }
 function liveBar() {
   shownStatus = liveStatus;

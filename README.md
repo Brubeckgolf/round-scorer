@@ -41,3 +41,7 @@ Inside Claude, sharing works automatically. In the installed app it needs a free
 How it works: someone presses Start a live round (or Start sharing on a tournament) and gets a 6-character code. Everyone else enters that code and sees every score as it is entered. Anyone with the code can enter scores. The rules above let people read and write only by knowing a code; nobody can list the rounds in your database, so keep the codes among your group.
 
 To build the address in for everyone, put it between the quotes in `var DEFAULT_BACKEND = '';` inside `index.html` and bump `VERSION` in `sw.js`.
+
+## Handicaps
+
+Players can be entered with a Handicap Index. The app converts it to a course handicap using the course rating and slope (index x slope / 113 + (rating - par)), then applies the allowance percentage you choose. The four Stowmarket tees have their ratings built in; for other courses add the rating and slope in the course editor. Typing a handicap directly turns the calculation off for that player.
