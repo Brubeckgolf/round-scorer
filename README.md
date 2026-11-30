@@ -18,6 +18,8 @@ It then opens full screen with its own icon and works with no signal. Rounds are
 Replace `index.html`, then change `VERSION` in `sw.js` (e.g. `round-scorer-v2`) so phones pick up the new copy.
 
 ## Live sharing (rounds and tournaments)
+This copy already knows your database (`round-scorer-default-rtdb`) and finds its address automatically, so nobody needs to paste anything. The one thing you must do is publish the rules in step 3 below, otherwise sharing will not work. (If you ever move to a different database, edit `DEFAULT_BACKENDS` in `index.html`.)
+
 Inside Claude, sharing works automatically. In the installed app it needs a free Firebase Realtime Database, set up once:
 
 1. Go to console.firebase.google.com, sign in with a Google account and choose **Create a project** (any name, you can turn Google Analytics off).

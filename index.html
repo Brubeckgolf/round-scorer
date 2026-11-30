@@ -1568,6 +1568,26 @@ function makeRestDB(base) {
 
 /* ---------------- live tournaments + optional sharing server ---------------- */
 var DEFAULT_BACKEND = '';
+/* Built-in sharing server. The app tries these addresses (a Firebase database lives at one of them, depending on its region)
+   and remembers the first one that answers. */
+var DEFAULT_BACKENDS = ['https://round-scorer-default-rtdb.firebaseio.com', 'https://round-scorer-default-rtdb.europe-west1.firebasedatabase.app', 'https://round-scorer-default-rtdb.asia-southeast1.firebasedatabase.app'];
+var bePending = false, beProbed = false;
+function probeBackends() {
+  if (beProbed || !DEFAULT_BACKENDS.length) return; beProbed = true; bePending = true;
+  function check(u) {
+    var ctl = typeof AbortController === 'function' ? new AbortController() : null, tm = setTimeout(function () { if (ctl) ctl.abort(); }, 9000);
+    return fetch(u + '/.json?shallow=true', ctl ? { signal: ctl.signal } : {}).then(function (r) { clearTimeout(tm); return (r.status === 200 || r.status === 401 || r.status === 403) ? u : null; }, function () { clearTimeout(tm); return null; });
+  }
+  Promise.all(DEFAULT_BACKENDS.map(check)).then(function (res) {
+    bePending = false;
+    var hit = res.filter(Boolean)[0];
+    if (hit && !DB) {
+      try { localStorage.setItem(BKEY, hit); } catch (e) {}
+      useRestIfConfigured(); tlHashJoin();
+      var code = hashCode() || state.liveCode; if (DB && code) attach(code, { resume: true }); else render();
+    } else render();
+  });
+}
 var BKEY = 'round-scorer-backend', DKEY = 'round-scorer-device';
 var beMsg = '', tNote = '';
 function backendUrl() { try { return localStorage.getItem(BKEY) || DEFAULT_BACKEND; } catch (e) { return DEFAULT_BACKEND; } }
@@ -1576,7 +1596,7 @@ function deviceId() {
 }
 function useRestIfConfigured() {
   if (DB) return;
-  var u = backendUrl(); if (!u) return;
+  var u = backendUrl(); if (!u) { probeBackends(); return; }
   DB = makeRestDB(u); USERC = null; canWrite = true; myId = deviceId();
 }
 function setBackend(v) {
@@ -1588,6 +1608,7 @@ function setBackend(v) {
 }
 function clearBackend() { try { localStorage.removeItem(BKEY); } catch (e) {} beMsg = ''; if (live) detach(); tlDetach(); if (DB && DB.rest) { DB = null; canWrite = null; myId = null; } }
 function beForm(lead) {
+  if (bePending) return '<p class="hint">Connecting to the sharing server...</p>';
   var cur = backendUrl();
   return '<p class="hint">' + lead + ' Sharing uses your own free Firebase Realtime Database: paste its address below (steps are in the README).</p>' +
     '<label class="f">Sharing server address<input type="text" id="be-url" inputmode="url" autocapitalize="off" autocomplete="off" placeholder="https://your-project-default-rtdb.firebaseio.com" value="' + esc(cur) + '"></label>' +
@@ -1737,7 +1758,7 @@ var HELP = [
   { id: 'install', t: 'Installing the app on your phone', k: 'install app home screen iphone android safari chrome offline github pages',
     h: '<p>Once the app files are hosted on a web address (for example GitHub Pages, as described in the README):</p><ul><li><b>iPhone:</b> open the address in <b>Safari</b>, tap Share, then <b>Add to Home Screen</b>.</li><li><b>Android:</b> open it in <b>Chrome</b>, tap the ⋮ menu, then <b>Install app</b> (or Add to Home screen).</li></ul><p>It then opens full screen with its own icon and works without signal. After an update, close the app fully and reopen it (twice if needed) to load the new version.</p>' },
   { id: 'server', t: 'Setting up the sharing server (Firebase)', k: 'firebase realtime database sharing server address rules setup installed app paste',
-    h: '<p>Only needed for live sharing in the installed app, and only once.</p><ol><li>Go to <b>console.firebase.google.com</b>, sign in with a Google account and create a project (any name).</li><li>Open <b>Build › Realtime Database › Create Database</b>, pick a nearby location and choose <b>locked mode</b>.</li><li>On the <b>Rules</b> tab, replace the text with the rules from the README (they allow read and write only for people who know a round or tournament code) and press <b>Publish</b>.</li><li>On the <b>Data</b> tab copy the address at the top, which ends in <i>firebaseio.com</i> or <i>firebasedatabase.app</i>.</li><li>In the app, paste it under <b>Sharing server address</b> (in the Live round panel on Setup, or on the Tournaments screen) and press <b>Save</b>. Do this on each phone.</li></ol><p>The server stays free for this kind of use. Keep your codes within your group, since anyone with a code can read and change that round.</p>' },
+    h: '<p>Only needed for live sharing in the installed app, and only once. If your copy of the app already has a built-in server you can skip the address step: you only need to make sure the database <b>rules</b> (step 3) are published.</p><ol><li>Go to <b>console.firebase.google.com</b>, sign in with a Google account and create a project (any name).</li><li>Open <b>Build › Realtime Database › Create Database</b>, pick a nearby location and choose <b>locked mode</b>.</li><li>On the <b>Rules</b> tab, replace the text with the rules from the README (they allow read and write only for people who know a round or tournament code) and press <b>Publish</b>.</li><li>On the <b>Data</b> tab copy the address at the top, which ends in <i>firebaseio.com</i> or <i>firebasedatabase.app</i>.</li><li>In the app, paste it under <b>Sharing server address</b> (in the Live round panel on Setup, or on the Tournaments screen) and press <b>Save</b>. Do this on each phone.</li></ol><p>The server stays free for this kind of use. Keep your codes within your group, since anyone with a code can read and change that round.</p>' },
   { id: 'faq', t: 'Questions and problems', k: 'faq problem trouble not working fix wrong score lost data offline update clear reset cannot join no live round code',
     h: '<dl><dt>I entered a score on the wrong hole or player.</dt><dd>Go back to that hole (numbered strip or Previous hole) and change it with − and +.</dd><dt>A player is getting no strokes.</dt><dd>Check their handicap, and check the course has a stroke index (Setup › Hole details). Without one nobody receives strokes.</dd><dt>“No live round found with that code.”</dt><dd>Check the code (letters and numbers only), or the host may have ended the round.</dd><dt>Scores are not appearing on the other phone.</dt><dd>Both phones need signal. Look at the status at the top (Live, Connecting, Offline?). Leave and rejoin with the code if it stays stuck.</dd><dt>Live sharing says it needs a server address.</dt><dd>In the installed app, follow “Setting up the sharing server”. Inside Claude it works automatically.</dd><dt>Did I lose my round when I closed the app?</dt><dd>No. Rounds and tournaments are saved on the phone. Clearing your browser’s site data deletes them.</dd><dt>I can’t change anything and it says Watching.</dt><dd>You have view-only access to that shared round or tournament. Ask the host for permission to edit.</dd><dt>The app looks out of date after an update.</dt><dd>Close it completely and reopen it. If it still looks old, open the web address in the browser once, then reopen the app.</dd><dt>Does it work without signal?</dt><dd>Yes, scoring, courses and tournaments work offline once installed. Live sharing needs signal.</dd><dt>How many players?</dt><dd>Up to 6 in a round. Tournaments can have many more (knockouts up to 32 qualifiers).</dd></dl>' },
   { id: 'data', t: 'Your data', k: 'data privacy storage saved device codes',
