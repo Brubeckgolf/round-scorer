@@ -192,6 +192,7 @@ textarea { background: var(--bg); border: 1px solid var(--line); border-radius: 
 .help-body { padding: 0 16px 16px; line-height: 1.55; } .help-body ul, .help-body ol { padding-left: 20px; margin: 8px 0; } .help-body li { margin: 5px 0; } .help-body p { margin: 8px 0; }
 .help-body dt { font-weight: 700; margin-top: 12px; } .help-body dd { margin: 3px 0 0; color: var(--muted); }
 .hs[hidden] { display: none !important; }
+.cs-code{font-family:ui-monospace,Menlo,monospace;letter-spacing:.12em;font-size:1.1em}.cs-fix{border:1px solid var(--line,#ccc);border-radius:10px;padding:8px 10px;margin:6px 0}.cs-fix p{margin:2px 0}
 </style>
 
 <div class="wrap" id="app"></div>
@@ -468,13 +469,14 @@ function libraryItems() {
   if (!list.length) return '<p class="hint" style="padding:10px 12px">No courses match.</p>' + add;
   return list.map(function (c) {
     var par = sum(c.holes, function (x) { return x.par; });
-    return '<button class="lib-item" data-a="pick" data-id="' + c.id + '" aria-pressed="' + (c.id === cur) + '"><span><b>' + esc(c.name) + '</b><small>' + esc(c.country || (c.builtin ? 'Practice sample' : 'Your course')) + '</small></span><span class="par">Par ' + par + '</span></button>';
+    return '<button class="lib-item" data-a="pick" data-id="' + c.id + '" aria-pressed="' + (c.id === cur) + '"><span><b>' + esc(c.name) + '</b><small>' + esc(c.country || (c.builtin ? 'Practice sample' : c.share ? (c.share.own ? 'Your shared course' : 'Shared course') : 'Your course')) + '</small></span><span class="par">Par ' + par + '</span></button>';
   }).join('') + add;
 }
 function libraryHTML() {
   return '<label class="f">Find a course<input type="text" id="lib-q" data-f="libq" value="' + esc(state.q || '') + '" placeholder="Course name or country" autocomplete="off"></label>' +
     '<div class="chips">' + REGIONS.map(function (r) { return '<button data-a="region" data-v="' + esc(r) + '" aria-pressed="' + (state.region === r) + '">' + esc(r) + '</button>'; }).join('') + '</div>' +
-    '<div class="lib" id="lib-list">' + libraryItems() + '</div>';
+    '<div class="lib" id="lib-list">' + libraryItems() + '</div>' +
+    '<div class="row" style="margin-top:10px"><label class="f grow">Got a shared course code?<input type="text" id="cs-code" placeholder="e.g. k7m2xq" autocomplete="off" autocapitalize="off" spellcheck="false"></label><button class="btn small" data-a="csjoin">Add course</button></div>';
 }
 function sourceNote(c) {
   if (c.world) {
@@ -558,7 +560,7 @@ function editorView() {
     '<div class="scroll edtable"><table><thead><tr><th class="l">Hole</th><th>Par</th><th>SI</th><th>' + unit(ed) + '</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
     (edErr ? '<p class="err">' + esc(edErr) + '</p>' : '') +
     '<div class="row"><button class="btn primary" data-a="savecourse">Save course</button><button class="btn" data-a="cancelcourse">Cancel</button>' +
-    (!ed.isNew && !ed.builtinCopy ? '<button class="btn danger" data-a="delcourse">Delete</button>' : '') + '</div></section>';
+    (!ed.isNew && !ed.builtinCopy ? '<button class="btn danger" data-a="delcourse">Delete</button>' : '') + '</div></section>' + csPanel();
 }
 
 function dotsFor(p, i) {
@@ -793,17 +795,18 @@ function startEditor(copy, isNew) {
   state.tab = 'setup';
   if (isNew) ed = { id: null, isNew: true, units: 'yds', name: '', ratings: [], holes: Array.from({ length: 18 }, function () { return { par: 4, si: 0, yds: 0 }; }) };
   else ed = { id: c.builtin ? null : c.id, isNew: c.builtin, builtinCopy: c.builtin, ratings: (c.ratings || []).map(function (r) { return { n: r.n, cr: r.cr, sl: r.sl }; }), units: c.units || 'yds', name: c.builtin ? c.name + ' (edited)' : c.name, holes: c.holes.map(function (h) { return { par: h.par, si: h.si, yds: h.yds }; }) };
-  edErr = ''; notice = ''; render();
+  ed.share = (!isNew && !c.builtin && c.share) || null; csReset(); edErr = ''; notice = ''; render();
+  if (ed.share && ed.share.own) csLoad();
 }
-function saveEditor() {
+function edBuild() {
   var n = ed.holes.length, name = ed.name.trim();
-  if (!name) { edErr = 'Give the course a name.'; return render(); }
+  if (!name) { edErr = 'Give the course a name.'; return null; }
   var seen = {};
   for (var i = 0; i < n; i++) {
     var h = ed.holes[i];
-    if (!(h.par >= 3 && h.par <= 6)) { edErr = 'Hole ' + (i + 1) + ': par must be between 3 and 6.'; return render(); }
+    if (!(h.par >= 3 && h.par <= 6)) { edErr = 'Hole ' + (i + 1) + ': par must be between 3 and 6.'; return null; }
     if (h.si) {
-      if (!(h.si >= 1 && h.si <= n) || seen[h.si]) { edErr = 'Stroke index ' + (seen[h.si] ? h.si + ' is used twice' : 'on hole ' + (i + 1) + ' must be between 1 and ' + n) + '. Each number is used once.'; return render(); }
+      if (!(h.si >= 1 && h.si <= n) || seen[h.si]) { edErr = 'Stroke index ' + (seen[h.si] ? h.si + ' is used twice' : 'on hole ' + (i + 1) + ' must be between 1 and ' + n) + '. Each number is used once.'; return null; }
       seen[h.si] = true;
     }
   }
@@ -811,13 +814,19 @@ function saveEditor() {
   for (var q = 0; q < 2; q++) {
     var rr = ed.ratings[q]; if (!rr || (rr.cr === '' || rr.cr == null) && (rr.sl === '' || rr.sl == null)) continue;
     var cr = parseFloat(rr.cr), sl = parseInt(rr.sl, 10);
-    if (!(cr >= 55 && cr <= 85)) { edErr = 'Course rating should be between 55 and 85, for example 69.9.'; return render(); }
-    if (!(sl >= 55 && sl <= 155)) { edErr = 'Slope rating should be between 55 and 155, for example 122.'; return render(); }
+    if (!(cr >= 55 && cr <= 85)) { edErr = 'Course rating should be between 55 and 85, for example 69.9.'; return null; }
+    if (!(sl >= 55 && sl <= 155)) { edErr = 'Slope rating should be between 55 and 155, for example 122.'; return null; }
     rts.push({ n: (rr.n || (q ? 'Women' : 'Standard')).slice(0, 20), cr: Math.round(cr * 10) / 10, sl: sl });
   }
-  var obj = { id: ed.id || 'c' + Date.now(), name: name, units: ed.units, ratings: rts, holes: ed.holes.map(function (h) { return { par: +h.par, si: +h.si, yds: +h.yds || 0 }; }) };
+  var obj = { id: ed.id || 'c' + Date.now(), share: ed.share || undefined, name: name, units: ed.units, ratings: rts, holes: ed.holes.map(function (h) { return { par: +h.par, si: +h.si, yds: +h.yds || 0 }; }) };
+  return obj;
+}
+function saveEditor() {
+  var n = ed.holes.length, obj = edBuild();
+  if (!obj) return render();
   var idx = custom.map(function (x) { return x.id; }).indexOf(obj.id);
   if (idx >= 0) custom[idx] = obj; else custom.push(obj);
+  if (obj.share && obj.share.own) csPublish(obj);
   if ((state.courseId !== obj.id && !ed.builtinCopy) || course().holes.length !== n) clearScores();
   state.courseId = obj.id; ed = null; edErr = ''; var miss = obj.holes.filter(function (x) { return !x.si; }).length; notice = 'Saved "' + name + '".' + (miss ? ' Stroke index is still blank on ' + miss + ' hole' + (miss > 1 ? 's' : '') + '.' : ''); if (live) liveSetup(); render();
 }
@@ -825,6 +834,7 @@ function saveEditor() {
 document.addEventListener('click', function (e) {
   var t = e.target.closest('[data-a]'); if (!t) return;
   var a = t.dataset.a, p = t.dataset.p, c = course(), n = c.holes.length, par;
+  if (csClick(a, t)) return;
   if (liveClick(a, t)) return;
   if (isRO() && !NAVACT[a]) return;
   notice = '';
@@ -1800,6 +1810,8 @@ var HELP = [
     h: '<ul><li>Each player has a <b>−</b> and <b>+</b> button. The first tap on <b>+</b> sets par for the hole, then it counts up.</li><li><b>Pick up</b> marks a hole as not completed (shown as X). A picked-up hole scores 0 points in stableford, cannot win a skin, and loses a matchplay hole. Tap <b>Undo pick up</b> to reverse it.</li><li>The numbered strip lets you jump to any hole, and <b>Previous hole</b> / <b>Next hole</b> move one at a time. You can go back and fix any score at any time.</li><li>Each hole shows its par, stroke index, and how many strokes each player gets there.</li></ul>' },
   { id: 'course', t: 'Courses, stroke index and adding your own', k: 'course search region world stowmarket stroke index si add edit copy yards 9 holes 18',
     h: '<ul><li>Use the search box or the region buttons to find a course. A few courses are built in, including Stowmarket Golf Club.</li><li><b>Stroke index</b> (SI) says which holes receive strokes first (1 = hardest). If a course has none, scoring still works but nobody gets handicap strokes until you add it.</li><li><b>Add a course</b> lets you type in the par, stroke index and yardage for each hole, for 9 or 18 holes. You can leave the stroke index blank and fill it in later: open the course and press <b>Edit this course</b> (built-in courses say <b>Copy &amp; edit</b>), then <b>Add stroke index</b>.</li><li>Each stroke index from 1 to 18 should be used once. The app warns you if it is not.</li></ul>' },
+  { id: 'cshare', t: 'Sharing a course and suggesting fixes', k: 'share course code stroke index fix suggestion suggest correct update owner friends',
+    h: '<ul><li><b>Share:</b> save your course, open <b>Edit this course</b> and press <b>Share this course</b>. You get a short code (or a link). Friends type it into <b>Got a shared course code?</b> under the course list and get their own copy.</li><li><b>Spotted a mistake?</b> On a course someone shared with you, change the numbers, then press <b>Send as a suggestion</b>. Your own copy changes only if you also press Save course.</li><li><b>Owner:</b> open the course and any suggestions are listed with exactly what would change. <b>Accept and save</b> applies it and updates the shared copy. <b>Decline</b> removes it.</li><li><b>Updates:</b> others press <b>Check for updates</b> then <b>Use version</b> to get your corrected card. Nothing changes on their phone by itself.</li><li>Only the person who shared a course can change the shared copy, and suggestions only change stroke index, par and distance. This uses the same free Firebase database as live rounds, so its rules need a <b>courses</b> entry (see the README). Anyone who has a code can read the course.</li></ul>' },
   { id: 'hcp', t: 'Handicaps and how strokes are given', k: 'handicap index slope rating course handicap strokes playing handicap net lowest allowance',
     h: '<ul><li><b>Handicap Index:</b> type a player\u2019s index (use + for a plus handicap, e.g. +1.2) and the app works out their handicap for the chosen course using its course rating and slope: index \u00d7 slope \u00f7 113 + (rating \u2212 par), rounded. It updates by itself if you change course or tees. Where a course has separate men\u2019s and women\u2019s ratings, choose the Tee rating for each player. Nine-hole courses use half the index.</li><li><b>Allowance:</b> choose 100%, 95%, 90%, 85% or 80% and every calculated handicap is reduced to match. Typing a Handicap number yourself switches the automatic calculation off for that player.</li><li><b>Your own course:</b> add the course rating and slope under Handicap rating when you edit or add a course. Without them the index is used as it is.</li><li>Enter each player’s <b>playing handicap</b> for this course: the number of strokes they receive over a full round. If your competition uses an allowance (for example 90%), enter the reduced figure.</li><li>Strokes are given on the holes with the lowest stroke index first. A handicap above 18 gives a second stroke on the hardest holes.</li><li><b>Matchplay, four-ball and net skins</b> give strokes <b>off the lowest handicap</b> in the match. Strokeplay and stableford use each player’s full handicap.</li></ul>' },
   { id: 'formats', t: 'Scoring formats explained', k: 'strokeplay stableford matchplay skins pairs better ball combined four-ball foursomes format carry gross net',
@@ -2132,9 +2144,11 @@ function applyRO() {
 document.addEventListener('focusout', function () {
   setTimeout(function () { if (deferred && !flushing && !flushTimer && !hasPendingKeys() && !editingField()) { var d = deferred; deferred = null; applyRemote(d); } }, 0);
 });
+window.addEventListener('hashchange', function () { csHashJoin(); });
 window.addEventListener('hashchange', function () { var c = hashCode(); if (c && DB && (!live || live.code !== c)) attach(c, { joining: true }); });
 
 function tlHashJoin() {
+  csHashJoin();
   var m = /^#t-([a-z0-9]{4,12})$/i.exec(location.hash || '');
   if (DB && m) { T.mode = 'tour'; tlJoin(m[1]); try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} }
 }
@@ -2150,6 +2164,185 @@ function initLive() {
     var fromHash = hashCode(), code = fromHash || state.liveCode;
     if (DB && code) attach(code, { joining: !!fromHash && fromHash !== state.liveCode, resume: !fromHash }); else render();
   }).catch(function () { capsReady = true; render(); });
+}
+
+/* ---------- shared courses: share a card by code, and send or accept suggested fixes ---------- */
+var CS = { msg: '', fixes: [], upd: null, busy: false, name: '' };
+try { CS.name = localStorage.getItem('round-scorer-myname') || ''; } catch (e) {}
+function csReset() { CS.msg = ''; CS.fixes = []; CS.upd = null; CS.busy = false; }
+function csNeedDB() { return 'Course sharing uses live sharing, so set that up first (Live sharing on the Setup tab).'; }
+function csClean(c) { return String(c || '').toLowerCase().replace(/[^a-z0-9]/g, ''); }
+function csWire(c, v) {
+  var w = { name: c.name, units: c.units === 'm' ? 'm' : 'yds', v: v, holes: {}, ratings: {} };
+  c.holes.forEach(function (h, i) { w.holes[i] = { par: h.par, si: h.si || 0, yds: h.yds || 0 }; });
+  (c.ratings || []).forEach(function (r, i) { w.ratings[i] = { n: r.n, cr: r.cr, sl: r.sl }; });
+  return w;
+}
+function csRatings(x) {
+  return wArr(x).filter(isObj).map(function (r) { return { n: String(r.n || 'Standard').slice(0, 20), cr: Math.round(+r.cr * 10) / 10, sl: Math.round(+r.sl) }; })
+    .filter(function (r) { return r.cr >= 55 && r.cr <= 85 && r.sl >= 55 && r.sl <= 155; }).slice(0, 2);
+}
+function csParse(w) {
+  if (!isObj(w)) return null;
+  var c = validCourse({ id: 'shared', name: w.name, units: w.units, holes: w.holes }); if (!c) return null;
+  c.ratings = csRatings(w.ratings); c.v = Math.max(1, parseInt(w.v, 10) || 1);
+  var n = c.holes.length;
+  c.fixes = wOrdered(w.fixes).map(function (e) {
+    var h = {}, any = false;
+    if (isObj(e.v.h) || Array.isArray(e.v.h)) Object.keys(e.v.h).forEach(function (k) {
+      var q = e.v.h[k], i = +k; if (!isObj(q) || !(i >= 0 && i < n)) return;
+      var par = Math.floor(+q.par), si = Math.floor(+q.si) || 0, yds = Math.floor(+q.yds) || 0;
+      if (!(par >= 3 && par <= 6) || si < 0 || si > n) return;
+      h[i] = { par: par, si: si, yds: Math.max(0, Math.min(999, yds)) }; any = true;
+    });
+    return any ? { id: e.k, who: String(e.v.who || '').slice(0, 30), note: String(e.v.note || '').slice(0, 140), h: h } : null;
+  }).filter(Boolean);
+  return c;
+}
+function csMine() { return ed && ed.id ? custom.filter(function (x) { return x.id === ed.id; })[0] : null; }
+function csSave() { save(); }
+function csPublish(c) {
+  if (!DB || !c.share || !c.share.own) return;
+  var ref = DB.doc('courses/' + c.share.code), v = (c.share.v || 1) + 1;
+  ref.get().then(function (s) {
+    var d = s.exists ? s.data() : {}, w = csWire(c, v); if (d && d.fixes) w.fixes = d.fixes;
+    return ref.set(w);
+  }).then(function () { c.share.v = v; csSave(); }).catch(function () { notice = 'Saved here, but the shared copy could not be updated. Check your connection and save again.'; render(); });
+}
+function csLoad() {
+  if (!DB || !ed || !ed.share) return;
+  var code = ed.share.code; CS.busy = true;
+  DB.doc('courses/' + code).get().then(function (s) {
+    CS.busy = false;
+    if (!ed || !ed.share || ed.share.code !== code) return;
+    var c = s.exists ? csParse(s.data()) : null;
+    if (!c) { CS.msg = s.exists ? 'The shared copy could not be read.' : 'The shared copy is no longer there (it may have been stopped).'; CS.fixes = []; }
+    else if (ed.share.own) { CS.fixes = c.fixes; CS.msg = c.fixes.length ? '' : 'No suggestions waiting.'; }
+    else if (c.v > (ed.share.v || 1)) { CS.upd = c; CS.msg = 'A newer version is available.'; }
+    else CS.msg = 'You have the latest version.';
+    render();
+  }).catch(function () { CS.busy = false; CS.msg = 'Could not reach the sharing server.'; render(); });
+}
+function csDiffText(f, cur) {
+  return Object.keys(f.h).map(function (k) {
+    var a = cur[+k] || {}, b = f.h[k], p = [];
+    if (a.par !== b.par) p.push('par ' + a.par + ' → ' + b.par);
+    if ((a.si || 0) !== b.si) p.push('SI ' + (a.si || '–') + ' → ' + (b.si || '–'));
+    if ((a.yds || 0) !== b.yds && b.yds) p.push(unit(ed) + ' ' + (a.yds || '–') + ' → ' + b.yds);
+    return p.length ? 'Hole ' + (+k + 1) + ': ' + p.join(', ') : '';
+  }).filter(Boolean).join(' · ');
+}
+function csPanel() {
+  if (ed.isNew) return '<section class="panel"><h2>Sharing</h2><p class="hint">Save the course first, then you can share it with other players.</p></section>';
+  var sh = ed.share, h = '<section class="panel"><h2>Sharing</h2>', mine = csMine(), cur = mine ? mine.holes : ed.holes;
+  if (!sh) h += '<p class="hint">Share this card so friends can add it with a short code. They can send you suggested fixes, and you choose whether to accept them.</p><button class="btn" data-a="csshare">Share this course</button>';
+  else {
+    h += '<p class="hint">Share code <b class="cs-code">' + esc(sh.code) + '</b> · ' + (sh.own ? 'this is your course' : 'shared by someone else') + '</p>' +
+      '<div class="row"><button class="btn small" data-a="cscopy" data-i="code">Copy code</button><button class="btn small" data-a="cscopy" data-i="link">Copy link</button></div>';
+    if (sh.own) {
+      h += '<p class="hint">Saving this course updates the shared copy for everyone who checks for updates.</p><h3 style="margin:10px 0 4px">Suggested fixes</h3>';
+      h += CS.fixes.length ? CS.fixes.map(function (f) {
+        return '<div class="cs-fix"><p><b>' + esc(f.who || 'Someone') + '</b> suggests: ' + (esc(csDiffText(f, cur)) || 'no change') + '</p>' + (f.note ? '<p class="hint">“' + esc(f.note) + '”</p>' : '') +
+          '<div class="row"><button class="btn small primary" data-a="csaccept" data-i="' + esc(f.id) + '">Accept and save</button><button class="btn small" data-a="csdecline" data-i="' + esc(f.id) + '">Decline</button></div></div>';
+      }).join('') : '<p class="hint">' + (CS.busy ? 'Looking…' : 'None waiting.') + '</p>';
+      h += '<div class="row"><button class="btn small" data-a="cscheck">Look for suggestions</button><button class="btn small danger" data-a="csstop">Stop sharing</button></div>';
+    } else {
+      h += '<div class="row"><button class="btn small" data-a="cscheck">Check for updates</button>' + (CS.upd ? '<button class="btn small primary" data-a="csuse">Use version ' + CS.upd.v + '</button>' : '') + '</div>' +
+        '<h3 style="margin:10px 0 4px">Spotted a mistake?</h3><p class="hint">Change the numbers above, then send the difference to the owner. Your own copy is not changed until you press Save course.</p>' +
+        '<div class="row"><label class="f grow">Your name<input type="text" id="cs-name" value="' + esc(CS.name) + '" maxlength="30"></label></div>' +
+        '<label class="f">Note (optional)<input type="text" id="cs-note" maxlength="140" placeholder="e.g. 7th and 11th are swapped on the card"></label>' +
+        '<button class="btn" data-a="cssend">Send as a suggestion</button>';
+    }
+  }
+  return h + (CS.msg ? '<p class="hint" role="status">' + esc(CS.msg) + '</p>' : '') + '</section>';
+}
+function csCopy(text, what) {
+  function done(ok) { CS.msg = ok ? what + ' copied.' : 'Could not copy automatically. The code is shown above.'; render(); }
+  try { navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); }); } catch (e) { done(false); }
+}
+function csLink(code) { try { return location.href.split('#')[0] + '#c-' + code; } catch (e) { return code; } }
+function csJoin(raw) {
+  var code = csClean(raw);
+  if (code.length < 4 || code.length > 12) { notice = 'Type the course code you were given (usually 6 characters).'; return render(); }
+  if (!DB) { notice = csNeedDB(); return render(); }
+  var have = custom.filter(function (x) { return x.share && x.share.code === code; })[0];
+  if (have) { notice = '“' + have.name + '” is already in your list.'; return render(); }
+  notice = 'Looking for that course…'; render();
+  DB.doc('courses/' + code).get().then(function (s) {
+    var c = s.exists ? csParse(s.data()) : null;
+    if (!c) { notice = s.exists ? 'That course could not be read.' : 'No course with that code. Check it with whoever shared it.'; return render(); }
+    var id = 'c' + Date.now().toString(36);
+    custom.push({ id: id, name: c.name, units: c.units, ratings: c.ratings, holes: c.holes, share: { code: code, own: false, v: c.v, base: c.holes.map(function (h) { return { par: h.par, si: h.si, yds: h.yds }; }) } });
+    var had = Object.keys(state.scores).length > 0;
+    if (!had) state.courseId = id;
+    notice = 'Added “' + c.name + '”.' + (had ? ' Pick it from the list when you start a new round.' : '');
+    render();
+  }).catch(function () { notice = 'Could not reach the sharing server.'; render(); });
+}
+function csHashJoin() {
+  var m = /^#c-([a-z0-9]{4,12})$/i.exec(location.hash || '');
+  if (m && DB) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} T.mode = 'round'; csJoin(m[1]); }
+}
+function csClick(a, t) {
+  if (a.indexOf('cs') !== 0) return false;
+  if (a === 'csjoin') { csJoin((document.getElementById('cs-code') || {}).value); return true; }
+  if (!ed) return true;
+  if (!DB) { CS.msg = csNeedDB(); render(); return true; }
+  var sh = ed.share, mine = csMine();
+  if (a === 'csshare') {
+    if (!mine) { CS.msg = 'Save the course first.'; render(); return true; }
+    var tries = 0;
+    (function attempt() {
+      var code = makeCode(), ref = DB.doc('courses/' + code);
+      ref.get().then(function (s) {
+        if (s.exists && tries++ < 4) return attempt();
+        return ref.set(csWire(mine, 1)).then(function () {
+          mine.share = { code: code, own: true, v: 1 }; ed.share = mine.share; csSave(); CS.msg = 'Shared. Give friends the code ' + code + '.'; render();
+        });
+      }).catch(function () { CS.msg = 'Could not reach the sharing server. Is live sharing set up and online?'; render(); });
+    })();
+  }
+  else if (a === 'cscopy' && sh) csCopy(t.dataset.i === 'link' ? csLink(sh.code) : sh.code, t.dataset.i === 'link' ? 'Link' : 'Code');
+  else if (a === 'cscheck' && sh) { CS.msg = 'Looking…'; render(); csLoad(); }
+  else if (a === 'csstop' && sh && sh.own) {
+    DB.doc('courses/' + sh.code).delete().then(function () {
+      if (mine) delete mine.share; ed.share = null; csSave(); CS.fixes = []; CS.msg = 'Sharing stopped. People who already added the course keep their copy.'; render();
+    }).catch(function () { CS.msg = 'Could not reach the sharing server.'; render(); });
+  }
+  else if (a === 'csuse' && sh && CS.upd) {
+    var u = CS.upd, hadN = ed.holes.length;
+    if (mine) { mine.name = u.name; mine.units = u.units; mine.ratings = u.ratings; mine.holes = u.holes; mine.share.v = u.v; mine.share.base = u.holes.map(function (h) { return { par: h.par, si: h.si, yds: h.yds }; }); }
+    if (state.courseId === ed.id && u.holes.length !== hadN) clearScores();
+    csSave(); notice = 'Updated to version ' + u.v + '.'; ed = null; csReset();
+  }
+  else if (a === 'cssend' && sh && !sh.own) {
+    var obj = edBuild(); if (!obj) { render(); return true; }
+    var h = {}, any = false, base = sh.base || [];
+    if (obj.holes.length !== base.length) { CS.msg = 'The number of holes differs from the shared card.'; render(); return true; }
+    obj.holes.forEach(function (x, i) { var b = base[i] || {}; if (x.par !== b.par || (x.si || 0) !== (b.si || 0) || ((x.yds || 0) !== (b.yds || 0) && x.yds)) { h[i] = { par: x.par, si: x.si || 0, yds: x.yds || 0 }; any = true; } });
+    if (!any) { CS.msg = 'Nothing is different from the shared version yet.'; render(); return true; }
+    CS.name = ((document.getElementById('cs-name') || {}).value || '').trim().slice(0, 30);
+    try { localStorage.setItem('round-scorer-myname', CS.name); } catch (e) {}
+    var fx = {}; fx['f' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36)] = { who: CS.name, note: ((document.getElementById('cs-note') || {}).value || '').trim().slice(0, 140), at: Date.now(), bv: sh.v || 1, h: h };
+    DB.doc('courses/' + sh.code).update({ fixes: fx }).then(function () { CS.msg = 'Sent. The owner will see it when they next open this course.'; render(); })
+      .catch(function () { CS.msg = 'Could not send. The owner may have stopped sharing, or the server is not reachable.'; render(); });
+  }
+  else if ((a === 'csaccept' || a === 'csdecline') && sh && sh.own) {
+    var fid = t.dataset.i, f = CS.fixes.filter(function (x) { return x.id === fid; })[0]; if (!f) return true;
+    var del = {}; del[fid] = null;
+    if (a === 'csaccept') {
+      var nh = ed.holes.map(function (x) { return { par: x.par, si: x.si, yds: x.yds }; }), seen = {}, bad = false;
+      Object.keys(f.h).forEach(function (k) { if (nh[+k]) { nh[+k].par = f.h[k].par; nh[+k].si = f.h[k].si; if (f.h[k].yds) nh[+k].yds = f.h[k].yds; } });
+      nh.forEach(function (x) { if (x.si) { if (seen[x.si]) bad = true; seen[x.si] = true; } });
+      if (bad) { CS.msg = 'That suggestion no longer fits your card (a stroke index would be used twice). Decline it and ask them to resend.'; render(); return true; }
+      DB.doc('courses/' + sh.code).update({ fixes: del }).then(function () { ed.holes = nh; saveEditor(); })
+        .catch(function () { CS.msg = 'Could not reach the sharing server.'; render(); });
+    } else {
+      DB.doc('courses/' + sh.code).update({ fixes: del }).then(function () { CS.fixes = CS.fixes.filter(function (x) { return x.id !== fid; }); CS.msg = 'Declined.'; render(); })
+        .catch(function () { CS.msg = 'Could not reach the sharing server.'; render(); });
+    }
+  }
+  return true;
 }
 
 render();

@@ -30,7 +30,8 @@ Inside Claude, sharing works automatically. In the installed app it needs a free
 {
   "rules": {
     "rounds":      { "$code": { ".read": true, ".write": true } },
-    "tournaments": { "$code": { ".read": true, ".write": true } }
+    "tournaments": { "$code": { ".read": true, ".write": true } },
+    "courses": { "$code": { ".read": true, ".write": true } }
   }
 }
 ```
@@ -45,3 +46,7 @@ To build the address in for everyone, put it between the quotes in `var DEFAULT_
 ## Handicaps
 
 Players can be entered with a Handicap Index. The app converts it to a course handicap using the course rating and slope (index x slope / 113 + (rating - par)), then applies the allowance percentage you choose. The four Stowmarket tees have their ratings built in; for other courses add the rating and slope in the course editor. Typing a handicap directly turns the calculation off for that player.
+
+## Shared courses
+
+A course can be shared by code from the course editor, and people it is shared with can send suggested stroke index fixes. This needs the `courses` entry in the Firebase rules above (add it, then press Publish in the Rules tab).
