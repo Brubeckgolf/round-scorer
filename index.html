@@ -563,7 +563,7 @@ function holeView() {
     var vcls = 'val' + (s == null ? ' empty' : '');
     var tag = isPair() ? ' <span class="pill">Team ' + (teamIds().indexOf(teamOf(p, pi)) + 1) + '</span>' : '';
     out += '<div class="prow"><div><div class="pname">' + esc(p.name) + ' ' + dotsFor(p, i) + tag + '</div><div class="hint">Handicap ' + p.hcp + (st > 0 ? ' \u00B7 gets ' + st + (st > 1 ? ' strokes' : ' stroke') : '') + '</div></div>' +
-      '<div class="stepper"><button data-a="dec" data-p="' + p.id + '" aria-label="Fewer strokes for ' + esc(p.name) + '">\u2212</button><div class="' + vcls + '"><span class="mk ' + markClass(s, h.par) + '">' + (s == null ? '\u2013' : s === 'X' ? 'X' : s) + '</span></div><button data-a="inc" data-p="' + p.id + '" aria-label="More strokes for ' + esc(p.name) + '">+</button></div>' +
+      '<div class="stepper"><button data-a="dec" data-p="' + p.id + '" aria-label="Fewer strokes for ' + esc(p.name) + '">\u2212</button><div class="' + vcls + '"><span class="mk">' + (s == null ? '\u2013' : s === 'X' ? 'X' : s) + '</span></div><button data-a="inc" data-p="' + p.id + '" aria-label="More strokes for ' + esc(p.name) + '">+</button></div>' +
       '<div class="sub2"><span>' + sub + '</span><button class="btn small" data-a="pickup" data-p="' + p.id + '">' + (s === 'X' ? 'Undo pick up' : 'Pick up') + '</button></div></div>';
   });
   out += '</section><div class="row"><button class="btn grow" data-a="prev"' + (i === 0 ? ' disabled' : '') + '>Previous hole</button><button class="btn primary grow" data-a="next">' + (i === n - 1 ? 'See results' : 'Next hole') + '</button></div>';
