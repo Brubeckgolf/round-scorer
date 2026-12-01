@@ -348,7 +348,7 @@ function dedupeCustom(prefer) {
   if (drop[state.courseId]) state.courseId = drop[state.courseId];
   return true;
 }
-var state = { courseId: 'w-stowmarket-white', format: 'stableford', tab: 'setup', hole: 0, matchA: '', matchB: '', q: '', region: 'All', pairs: false, skinsNet: true, skinsCarry: true,
+var state = { courseId: 'sample18', format: 'stableford', tab: 'setup', hole: 0, matchA: '', matchB: '', q: '', region: 'All', pairs: false, skinsNet: true, skinsCarry: true,
   players: [{ id: 'p1', name: 'You', hcp: 18 }, { id: 'p2', name: 'Player 2', hcp: 12 }], scores: {} };
 var ed = null, edErr = '', notice = '';
 
@@ -360,7 +360,14 @@ function save() { try { localStorage.setItem(KEY, JSON.stringify({ state: state,
 
 var $app = document.getElementById('app');
 function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-function allCourses() { return BUILTIN.concat(WORLD, custom, remote); }
+function allCourses() { var mine = {}; custom.forEach(function (c) { mine[c.id] = 1; }); return BUILTIN.concat(WORLD).filter(function (c) { return !mine[c.id]; }).concat(custom, remote || []); }
+/* the course list is now only the courses you have added or used: a built-in course you were playing becomes one of yours */
+(function () {
+  var c = allCourses().filter(function (x) { return x.id === state.courseId; })[0];
+  if (c && (c.world || c.builtin) && c.id !== 'sample18') custom.push({ id: c.id, name: c.name, units: c.units || 'yds', ratings: (c.ratings || []).map(function (r) { return { n: r.n, cr: r.cr, sl: r.sl }; }), holes: c.holes.map(function (h) { return { par: h.par, si: h.si || 0, yds: h.yds || 0 }; }), used: Date.now() });
+})();
+function touchCourse(id) { custom.forEach(function (c) { if (c.id === id) c.used = Date.now(); }); }
+var askClear = false;
 function parOf(c) { return c.holes.reduce(function (t, h) { return t + h.par; }, 0); }
 function ratingFor(c, p) { var r = c.ratings || []; return r.length ? r[Math.min(Math.max(+p.rs || 0, 0), r.length - 1)] : null; }
 function calcFor(p) { var c = course(); return p.idx == null ? null : courseHcp(p.idx, parOf(c), c.holes.length, ratingFor(c, p), state.allow || 100); }
@@ -478,21 +485,22 @@ function siWarn(c) {
 }
 function libraryItems() {
   var q = (state.q || '').toLowerCase().trim(), cur = state.courseId;
-  var list = allCourses().filter(function (c) {
-    if (state.region !== 'All' && courseRegion(c) !== state.region) return false;
-    return !q || (c.name + ' ' + (c.country || '')).toLowerCase().indexOf(q) >= 0;
-  });
-  var add = q ? '<button class="lib-item" data-a="addnamed"><span><b>Add \u201C' + esc(state.q.trim()) + '\u201D as a new course</b><small>Enter the pars, and stroke index if you have it</small></span></button>' : '';
-  if (!list.length) return '<p class="hint" style="padding:10px 12px">No courses match.</p>' + add;
+  var list = custom.slice().sort(function (x, y) { return (y.used || 0) - (x.used || 0); });
+  var here = course(); if (!list.some(function (c) { return c.id === here.id; })) list.unshift(here);
+  list = list.filter(function (c) { return !q || (c.name + ' ' + (c.country || '')).toLowerCase().indexOf(q) >= 0; });
+  var add = q ? '<button class="lib-item" data-a="addnamed"><span><b>Add “' + esc(state.q.trim()) + '” as a new course</b><small>Enter the pars, and stroke index if you have it</small></span></button>' : '';
+  if (!list.length) return '<p class="hint" style="padding:10px 12px">No saved courses match.</p>' + add;
   return list.map(function (c) {
     var par = sum(c.holes, function (x) { return x.par; });
-    return '<button class="lib-item" data-a="pick" data-id="' + c.id + '" aria-pressed="' + (c.id === cur) + '"><span><b>' + esc(c.name) + '</b><small>' + esc(c.country || (c.builtin ? 'Practice sample' : c.share ? (c.share.own ? 'Your shared course' : 'Shared course') : 'Your course')) + '</small></span><span class="par">Par ' + par + '</span></button>';
+    return '<button class="lib-item" data-a="pick" data-id="' + c.id + '" aria-pressed="' + (c.id === cur) + '"><span><b>' + esc(c.name) + '</b><small>' + esc(c.builtin ? 'Practice sample' : c.share ? (c.share.own ? 'Your shared course' : 'Shared course') : (c.holes.length + ' holes')) + '</small></span><span class="par">Par ' + par + '</span></button>';
   }).join('') + add;
 }
 function libraryHTML() {
-  return '<label class="f">Find a course<input type="text" id="lib-q" data-f="libq" value="' + esc(state.q || '') + '" placeholder="Course name or country" autocomplete="off"></label>' +
-    '<div class="chips">' + REGIONS.map(function (r) { return '<button data-a="region" data-v="' + esc(r) + '" aria-pressed="' + (state.region === r) + '">' + esc(r) + '</button>'; }).join('') + '</div>' +
+  var n = custom.length;
+  return '<h3 style="margin:0 0 4px">Recent courses</h3>' + (n ? '' : '<p class="hint">Nothing saved yet. Use <b>Find courses near me</b> below, or <b>Add a course</b>. The sample course is just for trying the app.</p>') +
+    (n > 5 ? '<label class="f">Search my courses<input type="text" id="lib-q" data-f="libq" value="' + esc(state.q || '') + '" placeholder="Course name" autocomplete="off"></label>' : '') +
     '<div class="lib" id="lib-list">' + libraryItems() + '</div>' +
+    (n ? (askClear ? '<div class="note">Remove all ' + n + ' saved course' + (n > 1 ? 's' : '') + ' from this device? Courses you shared stay available to others by their code, but you can no longer edit them from here.<div class="row" style="margin-top:6px"><button class="btn small danger" data-a="clrok">Yes, clear them</button><button class="btn small" data-a="clrno">Keep them</button></div></div>' : '<button class="btn small" data-a="clrask" style="margin-top:8px">Clear recent courses</button>') : '') +
     '<div class="row" style="margin-top:10px"><label class="f grow">Got a shared course code?<input type="text" id="cs-code" placeholder="e.g. k7m2xq" autocomplete="off" autocapitalize="off" spellcheck="false"></label><button class="btn small" data-a="csjoin">Add course</button></div>' + gcPanel();
 }
 function sourceNote(c) {
@@ -840,7 +848,7 @@ function edBuild() {
     if (!(sl >= 55 && sl <= 155)) { edErr = 'Slope rating should be between 55 and 155, for example 122.'; return null; }
     rts.push({ n: (rr.n || (q ? 'Women' : 'Standard')).slice(0, 20), cr: Math.round(cr * 10) / 10, sl: sl });
   }
-  var obj = { id: ed.id || 'c' + Date.now(), share: ed.share || undefined, from: ed.from || undefined, name: name, units: ed.units, ratings: rts, holes: ed.holes.map(function (h) { return { par: +h.par, si: +h.si, yds: +h.yds || 0 }; }) };
+  var obj = { used: Date.now(), id: ed.id || 'c' + Date.now(), share: ed.share || undefined, from: ed.from || undefined, name: name, units: ed.units, ratings: rts, holes: ed.holes.map(function (h) { return { par: +h.par, si: +h.si, yds: +h.yds || 0 }; }) };
   return obj;
 }
 function saveEditor() {
@@ -870,9 +878,15 @@ document.addEventListener('click', function (e) {
     if (toPairs) state.players.forEach(function (x, ix) { if (x.team == null) x.team = Math.floor(ix / 2); });
     state.pairs = toPairs; normaliseFormat();
   }
-  else if (a === 'region') state.region = t.dataset.v;
-  else if (a === 'pick') { if (t.dataset.id !== state.courseId) { var had = Object.keys(state.scores).length > 0; state.courseId = t.dataset.id; clearScores(); notice = had ? 'Course changed, so the scores were cleared.' : ''; } }
-  else if (a === 'start') state.tab = 'hole';
+  else if (a === 'clrask') askClear = true;
+  else if (a === 'clrno') askClear = false;
+  else if (a === 'clrok') {
+    askClear = false;
+    if (live) notice = 'End the live round first, then clear your courses.';
+    else { var hadSc = Object.keys(state.scores).length > 0, wasCur = custom.some(function (x) { return x.id === state.courseId; }); custom = []; if (wasCur) { state.courseId = 'sample18'; if (hadSc) clearScores(); } notice = 'Cleared. Use Find courses near me or Add a course to build your list again.'; }
+  }
+  else if (a === 'pick') { if (t.dataset.id !== state.courseId) { var had = Object.keys(state.scores).length > 0; state.courseId = t.dataset.id; touchCourse(state.courseId); clearScores(); notice = had ? 'Course changed, so the scores were cleared.' : ''; } }
+  else if (a === 'start') { touchCourse(state.courseId); state.tab = 'hole'; }
   else if (a === 'newround') { clearScores(); notice = 'Scores cleared.'; }
   else if (a === 'addp') { state.players.push({ id: 'p' + Date.now() + Math.floor(Math.random() * 100), name: 'Player ' + (state.players.length + 1), hcp: 18, team: state.pairs ? Math.floor(state.players.length / 2) : undefined }); }
   else if (a === 'delp') { state.players = state.players.filter(function (x) { return x.id !== p; }); delete state.scores[p]; }
@@ -1837,11 +1851,11 @@ document.addEventListener('focusout', function () { setTimeout(tlSettle, 0); });
 var helpOpen = false, helpFrom = 'round';
 var HELP = [
   { id: 'start', t: 'Getting started: scoring a round', k: 'quick start begin new round setup course players start',
-    h: '<ol><li><b>Setup tab:</b> choose a course (search, or pick a region), then add up to 6 players with their <b>playing handicap</b>.</li><li>Pick a <b>format</b> (see “Scoring formats”).</li><li>Press <b>Start round</b>. This takes you to the Hole tab.</li><li>On each hole, enter every player’s strokes, then press <b>Next hole</b>.</li><li>Check the <b>Card</b> tab for the full scorecard and the <b>Results</b> tab for the leaderboard.</li></ol><p>Everything is saved on your phone as you go, so you can close the app and come back. <b>Clear scores</b> on the Setup tab starts a fresh round.</p>' },
+    h: '<ol><li><b>Setup tab:</b> choose a course from your recent courses (or find one near you), then add up to 6 players with their <b>playing handicap</b>.</li><li>Pick a <b>format</b> (see “Scoring formats”).</li><li>Press <b>Start round</b>. This takes you to the Hole tab.</li><li>On each hole, enter every player’s strokes, then press <b>Next hole</b>.</li><li>Check the <b>Card</b> tab for the full scorecard and the <b>Results</b> tab for the leaderboard.</li></ol><p>Everything is saved on your phone as you go, so you can close the app and come back. <b>Clear scores</b> on the Setup tab starts a fresh round.</p>' },
   { id: 'scores', t: 'Entering scores on the Hole tab', k: 'hole tab stepper plus minus par pick up x double bogey undo next previous',
     h: '<ul><li>Each player has a <b>−</b> and <b>+</b> button. The first tap on <b>+</b> sets par for the hole, then it counts up.</li><li><b>Pick up</b> marks a hole as not completed (shown as X). A picked-up hole scores 0 points in stableford, cannot win a skin, and loses a matchplay hole. Tap <b>Undo pick up</b> to reverse it.</li><li>The numbered strip lets you jump to any hole, and <b>Previous hole</b> / <b>Next hole</b> move one at a time. You can go back and fix any score at any time.</li><li>Each hole shows its par, stroke index, and how many strokes each player gets there.</li></ul>' },
-  { id: 'course', t: 'Courses, stroke index and adding your own', k: 'course search region world stowmarket stroke index si add edit copy yards 9 holes 18',
-    h: '<ul><li>Use the search box or the region buttons to find a course. A few courses are built in, including Stowmarket Golf Club.</li><li><b>Stroke index</b> (SI) says which holes receive strokes first (1 = hardest). If a course has none, scoring still works but nobody gets handicap strokes until you add it.</li><li><b>Add a course</b> lets you type in the par, stroke index and yardage for each hole, for 9 or 18 holes. You can leave the stroke index blank and fill it in later: open the course and press <b>Edit this course</b> (built-in courses say <b>Copy &amp; edit</b>), then <b>Add stroke index</b>.</li><li>Each stroke index from 1 to 18 should be used once. The app warns you if it is not.</li></ul>' },
+  { id: 'course', t: 'Courses, stroke index and adding your own', k: 'course recent clear list search stroke index si add edit copy yards 9 holes 18',
+    h: '<ul><li>The Setup tab shows your <b>Recent courses</b>: the ones you have added or played, newest first. Add more with <b>Find courses near me</b>, a shared code, or <b>Add a course</b>. <b>Clear recent courses</b> empties the list (it asks first). The built-in Sample Links course is only for trying the app.</li><li><b>Stroke index</b> (SI) says which holes receive strokes first (1 = hardest). If a course has none, scoring still works but nobody gets handicap strokes until you add it.</li><li><b>Add a course</b> lets you type in the par, stroke index and yardage for each hole, for 9 or 18 holes. You can leave the stroke index blank and fill it in later: open the course and press <b>Edit this course</b> (the sample course says <b>Copy &amp; edit</b>), then <b>Add stroke index</b>.</li><li>Each stroke index from 1 to 18 should be used once. The app warns you if it is not.</li></ul>' },
   { id: 'cshare', t: 'Sharing a course and suggesting fixes', k: 'share course code stroke index fix suggestion suggest correct update owner friends',
     h: '<ul><li><b>Share:</b> save your course, then press <b>Share</b> beside the course list and then <b>Share this course</b>. (A built-in course must be copied and saved first.) You get a short code (or a link). Friends type it into <b>Got a shared course code?</b> under the course list and get their own copy.</li><li><b>Spotted a mistake?</b> On a course someone shared with you, change the numbers, then press <b>Send as a suggestion</b>. Your own copy changes only if you also press Save course.</li><li><b>Owner:</b> open the course and any suggestions are listed with exactly what would change. <b>Accept and save</b> applies it and updates the shared copy. <b>Decline</b> removes it.</li><li><b>Updates:</b> others press <b>Check for updates</b> then <b>Use version</b> to get your corrected card. Nothing changes on their phone by itself.</li><li>Only the person who shared a course can change the shared copy, and suggestions only change stroke index, par and distance. This uses the same free Firebase database as live rounds, so its rules need a <b>courses</b> entry (see the README). Anyone who has a code can read the course.</li></ul>' },
   { id: 'gcapi', t: 'Finding courses near you', k: 'near me location find course search postcode town golfcourseapi api key proxy lookup add tees',
@@ -2245,7 +2259,16 @@ function gcTerms(addr, typed) {
 function gcSearchAround(here, terms) {
   GC.busy = true; GC.list = null; GC.club = null; GC.msg = 'Looking for courses…'; render();
   if (!terms.length) { GC.busy = false; GC.msg = 'Could not work out a place name to search for. Try typing a town.'; return render(); }
-  Promise.all(terms.map(function (t) { return gcGet('/v1/search?search_query=' + encodeURIComponent(t)).then(function (r) { return (r && r.courses) || []; }, function (e) { if (!e || e.status !== 404) throw e; return []; }); })).then(function (lists) {
+  var near = here ? fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=20&bounded=1&q=golf&viewbox=' + (here.lon - 0.45) + ',' + (here.lat + 0.3) + ',' + (here.lon + 0.45) + ',' + (here.lat - 0.3), { headers: { Accept: 'application/json' } })
+    .then(function (r) { return r.json(); }).then(function (j) {
+      var out = []; (Array.isArray(j) ? j : []).forEach(function (x) {
+        var nm = String(x.name || (x.display_name || '').split(',')[0] || '').trim();
+        if (!nm || !(x.type === 'golf_course' || /golf/i.test(nm))) return;
+        var core = nm.replace(/\b(golf|club|course|centre|center|links|country|the|&|and|ltd|limited)\b/gi, ' ').replace(/\s+/g, ' ').trim();
+        [core.length >= 4 ? core : nm].forEach(function (q) { if (out.map(function (o) { return o.toLowerCase(); }).indexOf(q.toLowerCase()) < 0) out.push(q); });
+      }); return out.slice(0, 10);
+    }, function () { return []; }) : Promise.resolve([]);
+  near.then(function (extra) { return terms.concat(extra).slice(0, 14); }).then(function (all) { return Promise.all(all.map(function (t) { return gcGet('/v1/search?search_query=' + encodeURIComponent(t)).then(function (r) { return (r && r.courses) || []; }, function (e) { if (!e || e.status !== 404) throw e; return []; }); })); }).then(function (lists) {
     var seen = {}, clubs = [];
     lists.forEach(function (l) { l.forEach(function (c) {
       if (!c || !c.id) return;
@@ -2318,7 +2341,7 @@ function gcAdd(k) {
   var g = GC.tees && GC.tees[k]; if (!g) return;
   var id = 'g' + String(g.gcid || 'x').slice(0, 12) + '-' + g.tee.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 10) + g.genders.join('').toLowerCase().slice(0, 6);
   custom = custom.filter(function (x) { return x.id !== id; });
-  custom.push({ id: id, name: g.name, units: 'yds', ratings: g.ratings.slice(0, 2), holes: g.holes.map(function (h) { return { par: h.par, si: h.si, yds: h.yds }; }) });
+  custom.push({ used: Date.now(), id: id, name: g.name, units: 'yds', ratings: g.ratings.slice(0, 2), holes: g.holes.map(function (h) { return { par: h.par, si: h.si, yds: h.yds }; }) });
   dedupeCustom(id);
   var had = Object.keys(state.scores).length > 0;
   if (!had) state.courseId = id;
@@ -2469,7 +2492,7 @@ function csJoin(raw) {
     var c = s.exists ? csParse(s.data()) : null;
     if (!c) { notice = s.exists ? 'That course could not be read.' : 'No course with that code. Check it with whoever shared it.'; return render(); }
     var id = 'c' + Date.now().toString(36);
-    custom.push({ id: id, name: c.name, units: c.units, ratings: c.ratings, holes: c.holes, share: { code: code, own: false, v: c.v, base: c.holes.map(function (h) { return { par: h.par, si: h.si, yds: h.yds }; }) } });
+    custom.push({ used: Date.now(), id: id, name: c.name, units: c.units, ratings: c.ratings, holes: c.holes, share: { code: code, own: false, v: c.v, base: c.holes.map(function (h) { return { par: h.par, si: h.si, yds: h.yds }; }) } });
     var had = Object.keys(state.scores).length > 0;
     if (!had) state.courseId = id;
     notice = 'Added “' + c.name + '”.' + (had ? ' Pick it from the list when you start a new round.' : '');

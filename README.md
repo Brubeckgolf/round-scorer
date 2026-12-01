@@ -64,3 +64,7 @@ The "Find courses near me" button uses GolfCourseAPI (api.golfcourseapi.com) for
 4. Copy the Worker address (https://something.workers.dev) and paste it into the app when asked. To build it into the app for everyone, put it in `GC_DEFAULT_PROXY` near the top of the course-lookup code in index.html.
 
 Check GolfCourseAPI's terms before releasing publicly, and consider regenerating your key if it has been shared.
+
+## Recent courses
+
+The course list on the Setup tab only holds courses you have added or played, newest first. A new install starts with just a sample course for trying the app. Add courses with Find courses near me, a shared code, or Add a course. Clear recent courses empties the list after asking. A built-in course you were already playing is kept as one of your courses so your rounds are not affected.
