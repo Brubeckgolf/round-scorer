@@ -551,10 +551,11 @@ function editorView() {
       '<td><input type="number" inputmode="numeric" id="es' + i + '" data-e="si" data-i="' + i + '" value="' + (h.si || '') + '" min="1" max="' + n + '" placeholder="–"></td>' +
       '<td><input type="number" inputmode="numeric" id="ey' + i + '" data-e="yds" data-i="' + i + '" value="' + (h.yds || '') + '" min="0" max="800" placeholder="–"></td></tr>';
   }).join('');
-  return '<section class="panel"><h2>' + (ed.isNew ? 'New course' : 'Edit course') + '</h2>' +
+  return '<section class="panel"><h2>' + (ed.isNew ? 'New course' : 'Edit course') + '</h2>' + (edErr ? '<p class="err">' + esc(edErr) + '</p>' : '') +
+    (ed.builtinCopy ? '<p class="hint">This is a built-in course, so your changes are saved as a separate copy called \u201C' + esc(ed.name) + '\u201D and the original stays as it is. Pick the copy from the course list afterwards.</p>' : '') +
     '<label class="f">Course name<input type="text" id="ename" data-e="name" value="' + esc(ed.name) + '"></label>' +
     '<div class="seg" style="grid-template-columns:repeat(2,1fr)"><button data-a="setn" data-v="9" aria-pressed="' + (n === 9) + '">9 holes</button><button data-a="setn" data-v="18" aria-pressed="' + (n === 18) + '">18 holes</button></div>' +
-    '<p class="hint">Par is needed. Stroke index (SI) and distance are optional: leave SI blank and add it later, and your scores are kept. No handicap strokes are given on a hole until it has an SI. Each SI from 1 to ' + n + ' can be used once.</p>' +
+    '<p class="hint">Type a new stroke index and if another hole already has it, the two holes swap. Par is needed. Stroke index (SI) and distance are optional: leave SI blank and add it later, and your scores are kept. No handicap strokes are given on a hole until it has an SI. Each SI from 1 to ' + n + ' can be used once.</p>' +
     '<h2 style="margin-top:14px">Handicap rating (optional)</h2><p class="hint">The course rating and slope rating from the scorecard turn a Handicap Index into a course handicap. Leave blank if you do not have them. Add a second row if men and women use different ratings.</p>' +
     [0, 1].map(function (k) { var r = ed.ratings[k] || {}; return '<div class="row"><label class="f grow">Name<input type="text" data-e="rn" data-i="' + k + '" value="' + esc(r.n || '') + '" placeholder="' + (k ? 'e.g. Women' : 'e.g. Men') + '"></label><label class="f" style="width:96px">Rating<input type="text" inputmode="decimal" data-e="rcr" data-i="' + k + '" value="' + (r.cr || '') + '" placeholder="e.g. 69.9"></label><label class="f" style="width:84px">Slope<input type="text" inputmode="numeric" data-e="rsl" data-i="' + k + '" value="' + (r.sl || '') + '" placeholder="e.g. 122"></label></div>'; }).join('') +
     '<div class="scroll edtable"><table><thead><tr><th class="l">Hole</th><th>Par</th><th>SI</th><th>' + unit(ed) + '</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
@@ -828,7 +829,7 @@ function saveEditor() {
   if (idx >= 0) custom[idx] = obj; else custom.push(obj);
   if (obj.share && obj.share.own) csPublish(obj);
   if ((state.courseId !== obj.id && !ed.builtinCopy) || course().holes.length !== n) clearScores();
-  state.courseId = obj.id; ed = null; edErr = ''; var miss = obj.holes.filter(function (x) { return !x.si; }).length; notice = 'Saved "' + name + '".' + (miss ? ' Stroke index is still blank on ' + miss + ' hole' + (miss > 1 ? 's' : '') + '.' : ''); if (live) liveSetup(); render();
+  state.courseId = obj.id; ed = null; edErr = ''; var miss = obj.holes.filter(function (x) { return !x.si; }).length; notice = 'Saved "' + obj.name + '".' + (miss ? ' Stroke index is still blank on ' + miss + ' hole' + (miss > 1 ? 's' : '') + '.' : ''); if (live) liveSetup(); render();
 }
 
 document.addEventListener('click', function (e) {
@@ -891,6 +892,14 @@ document.addEventListener('change', function (e) {
   if (en) {
     if (en === 'name') ed.name = t.value;
     else if (en === 'rn' || en === 'rcr' || en === 'rsl') { var k2 = +t.dataset.i; ed.ratings[k2] = ed.ratings[k2] || { n: '', cr: '', sl: '' }; ed.ratings[k2][en === 'rn' ? 'n' : en === 'rcr' ? 'cr' : 'sl'] = en === 'rn' ? t.value.trim().slice(0, 20) : t.value.replace(',', '.').trim(); }
+    else if (en === 'si') {
+      var hi = +t.dataset.i, nv = Math.floor(+t.value) || 0, old = ed.holes[hi].si || 0;
+      if (nv && nv !== old) {
+        var oj = -1; ed.holes.forEach(function (x, j) { if (j !== hi && x.si === nv) oj = j; });
+        if (oj >= 0) { ed.holes[oj].si = old; var oel = document.getElementById('es' + oj); if (oel) oel.value = old || ''; edErr = ''; }
+      }
+      ed.holes[hi].si = nv;
+    }
     else ed.holes[+t.dataset.i][en] = +t.value;
     return;
   }
