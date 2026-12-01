@@ -68,3 +68,7 @@ Check GolfCourseAPI's terms before releasing publicly, and consider regenerating
 ## Recent courses
 
 The course list on the Setup tab only holds courses you have added or played, newest first. A new install starts with just a sample course for trying the app. Add courses with Find courses near me, a shared code, or Add a course. Clear recent courses empties the list after asking. A built-in course you were already playing is kept as one of your courses so your rounds are not affected.
+
+## Backup and restore
+
+Setup tab, bottom: Save backup file (or Copy backup text) writes your courses, current round and tournaments to a file. Restore, including on a new phone, replaces what is on that phone after a confirmation. Live shared rounds are not restored (join again with the code), and the course-lookup key is deliberately left out of backups.

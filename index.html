@@ -362,10 +362,11 @@ var $app = document.getElementById('app');
 function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 function allCourses() { var mine = {}; custom.forEach(function (c) { mine[c.id] = 1; }); return BUILTIN.concat(WORLD).filter(function (c) { return !mine[c.id]; }).concat(custom, remote || []); }
 /* the course list is now only the courses you have added or used: a built-in course you were playing becomes one of yours */
-(function () {
+function adoptCurrent() {
   var c = allCourses().filter(function (x) { return x.id === state.courseId; })[0];
   if (c && (c.world || c.builtin) && c.id !== 'sample18') custom.push({ id: c.id, name: c.name, units: c.units || 'yds', ratings: (c.ratings || []).map(function (r) { return { n: r.n, cr: r.cr, sl: r.sl }; }), holes: c.holes.map(function (h) { return { par: h.par, si: h.si || 0, yds: h.yds || 0 }; }), used: Date.now() });
-})();
+}
+adoptCurrent();
 function touchCourse(id) { custom.forEach(function (c) { if (c.id === id) c.used = Date.now(); }); }
 var askClear = false;
 function parOf(c) { return c.holes.reduce(function (t, h) { return t + h.par; }, 0); }
@@ -501,7 +502,7 @@ function libraryHTML() {
     (n > 5 ? '<label class="f">Search my courses<input type="text" id="lib-q" data-f="libq" value="' + esc(state.q || '') + '" placeholder="Course name" autocomplete="off"></label>' : '') +
     '<div class="lib" id="lib-list">' + libraryItems() + '</div>' +
     (n ? (askClear ? '<div class="note">Remove all ' + n + ' saved course' + (n > 1 ? 's' : '') + ' from this device? Courses you shared stay available to others by their code, but you can no longer edit them from here.<div class="row" style="margin-top:6px"><button class="btn small danger" data-a="clrok">Yes, clear them</button><button class="btn small" data-a="clrno">Keep them</button></div></div>' : '<button class="btn small" data-a="clrask" style="margin-top:8px">Clear recent courses</button>') : '') +
-    '<div class="row" style="margin-top:10px"><label class="f grow">Got a shared course code?<input type="text" id="cs-code" placeholder="e.g. k7m2xq" autocomplete="off" autocapitalize="off" spellcheck="false"></label><button class="btn small" data-a="csjoin">Add course</button></div>' + gcPanel();
+    '<div class="row" style="margin-top:10px"><label class="f grow">Got a shared course code?<input type="text" id="cs-code" value="' + esc(KEEP['cs-code']) + '" placeholder="e.g. k7m2xq" autocomplete="off" autocapitalize="off" spellcheck="false"></label><button class="btn small" data-a="csjoin">Add course</button></div>' + gcPanel();
 }
 function sourceNote(c) {
   if (c.world) {
@@ -565,7 +566,7 @@ function setupView() {
   }
   h += '</section>';
   h += '<div class="row"><button class="btn primary grow" data-a="start">Start round</button><button class="btn" data-a="newround">Clear scores</button></div>';
-  return h;
+  return h + bkPanel();
 }
 
 function editorView() {
@@ -865,6 +866,7 @@ function saveEditor() {
 document.addEventListener('click', function (e) {
   var t = e.target.closest('[data-a]'); if (!t) return;
   var a = t.dataset.a, p = t.dataset.p, c = course(), n = c.holes.length, par;
+  if (bkClick(a)) return;
   if (gcClick(a, t)) return;
   if (csClick(a, t)) return;
   if (liveClick(a, t)) return;
@@ -917,6 +919,11 @@ document.addEventListener('click', function (e) {
   render();
 });
 
+/* keep what is being typed in these boxes if the screen redraws (for example when a live update or lookup arrives) */
+var KEEP = { 'bk-text': '', 'gc-q': '', 'cs-code': '', 'gc-cfg': '' };
+document.addEventListener('input', function (e) {
+  var id = e.target && e.target.id; if (id && KEEP.hasOwnProperty(id)) { KEEP[id] = e.target.value; if (id === 'bk-text') BK.text = e.target.value; if (id === 'gc-q') GC.q = e.target.value; }
+});
 document.addEventListener('input', function (e) {
   if (e.target.dataset.f !== 'libq') return;
   state.q = e.target.value;
@@ -1860,6 +1867,8 @@ var HELP = [
     h: '<ul><li><b>Share:</b> save your course, then press <b>Share</b> beside the course list and then <b>Share this course</b>. (A built-in course must be copied and saved first.) You get a short code (or a link). Friends type it into <b>Got a shared course code?</b> under the course list and get their own copy.</li><li><b>Spotted a mistake?</b> On a course someone shared with you, change the numbers, then press <b>Send as a suggestion</b>. Your own copy changes only if you also press Save course.</li><li><b>Owner:</b> open the course and any suggestions are listed with exactly what would change. <b>Accept and save</b> applies it and updates the shared copy. <b>Decline</b> removes it.</li><li><b>Updates:</b> others press <b>Check for updates</b> then <b>Use version</b> to get your corrected card. Nothing changes on their phone by itself.</li><li>Only the person who shared a course can change the shared copy, and suggestions only change stroke index, par and distance. This uses the same free Firebase database as live rounds, so its rules need a <b>courses</b> entry (see the README). Anyone who has a code can read the course.</li></ul>' },
   { id: 'gcapi', t: 'Finding courses near you', k: 'near me location find course search postcode town golfcourseapi api key proxy lookup add tees',
     h: '<ul><li>On the Setup tab, press <b>Find courses near me</b>. Press <b>Use my location</b> (your phone asks permission) or type a town, postcode or club name, then <b>Search</b>.</li><li>Pick a club, then the tees you play. The course is added to your list with its par, stroke index, distances, and rating and slope, so a Handicap Index works straight away.</li><li>The first time, the app asks for a <b>proxy address</b> or your own <b>API key</b> for GolfCourseAPI. It stays on this device only. The README explains both.</li><li>It needs a connection, and it works in the installed app or website, not in the Claude preview. Once a course is added it works offline.</li><li>Always check a downloaded card against the club scorecard before a competition. If a course is missing or wrong, use <b>Add a course</b> or <b>Edit this course</b>.</li></ul>' },
+  { id: 'backup', t: 'Backing up and moving to a new phone', k: 'backup restore export import save file copy new phone lost transfer data',
+    h: '<ul><li>Everything (your courses, the current round and your tournaments) is stored only on the phone you use. Clearing the browser data or losing the phone would lose it.</li><li>On the Setup tab, scroll to <b>Backup &amp; restore</b>. <b>Save backup file</b> makes a small file you can keep in Files, Drive or email. <b>Copy backup text</b> copies the same thing as text.</li><li>To restore, even on a new phone, choose the file or paste the text, then confirm. This <b>replaces</b> what is on that phone.</li><li>Live shared rounds are not restored: join them again with their code. Your lookup key and device settings for courses are not included.</li></ul>' },
   { id: 'hcp', t: 'Handicaps and how strokes are given', k: 'handicap index slope rating course handicap strokes playing handicap net lowest allowance',
     h: '<ul><li><b>Handicap Index:</b> type a player\u2019s index (use + for a plus handicap, e.g. +1.2) and the app works out their handicap for the chosen course using its course rating and slope: index \u00d7 slope \u00f7 113 + (rating \u2212 par), rounded. It updates by itself if you change course or tees. Where a course has separate men\u2019s and women\u2019s ratings, choose the Tee rating for each player. Nine-hole courses use half the index.</li><li><b>Allowance:</b> choose 100%, 95%, 90%, 85% or 80% and every calculated handicap is reduced to match. Typing a Handicap number yourself switches the automatic calculation off for that player.</li><li><b>Your own course:</b> add the course rating and slope under Handicap rating when you edit or add a course. Without them the index is used as it is.</li><li>Enter each player’s <b>playing handicap</b> for this course: the number of strokes they receive over a full round. If your competition uses an allowance (for example 90%), enter the reduced figure.</li><li>Strokes are given on the holes with the lowest stroke index first. A handicap above 18 gives a second stroke on the hardest holes.</li><li><b>Matchplay, four-ball and net skins</b> give strokes <b>off the lowest handicap</b> in the match. Strokeplay and stableford use each player’s full handicap.</li></ul>' },
   { id: 'formats', t: 'Scoring formats explained', k: 'strokeplay stableford matchplay skins pairs better ball combined four-ball foursomes format carry gross net',
@@ -2354,7 +2363,7 @@ function gcPanel() {
   h += '<div class="gc-panel"><h3 style="margin:12px 0 4px">Find a course</h3>';
   if (!gcReady()) {
     return h + '<p class="hint">Course lookup uses GolfCourseAPI. Paste the address of your lookup proxy (starts with https://) or your own API key. It is kept only on this device. See the README for the two options.</p>' +
-      '<label class="f">Proxy address or API key<input type="text" id="gc-cfg" autocomplete="off" autocapitalize="off" spellcheck="false"></label>' +
+      '<label class="f">Proxy address or API key<input type="text" id="gc-cfg" value="' + esc(KEEP['gc-cfg']) + '" autocomplete="off" autocapitalize="off" spellcheck="false"></label>' +
       '<div class="row"><button class="btn small primary" data-a="gcsave">Save</button><button class="btn small" data-a="gcopen">Close</button></div>' + (GC.msg ? '<p class="hint">' + esc(GC.msg) + '</p>' : '') + '</div>';
   }
   h += '<div class="row"><button class="btn small primary" data-a="gclocate"' + (GC.busy ? ' disabled' : '') + '>Use my location</button><button class="btn small" data-a="gcopen">Close</button></div>' +
@@ -2375,7 +2384,7 @@ function gcPanel() {
 function gcClick(a, t) {
   if (a.indexOf('gc') !== 0) return false;
   if (a === 'gcopen') { GC.show = !GC.show; GC.msg = ''; }
-  else if (a === 'gcsave') { var v = ((document.getElementById('gc-cfg') || {}).value || '').trim(); if (v.length < 8) { GC.msg = 'That looks too short.'; } else { GC.cfg = v; try { localStorage.setItem(GCKEY, v); } catch (e) {} GC.msg = ''; } }
+  else if (a === 'gcsave') { var v = ((document.getElementById('gc-cfg') || {}).value || '').trim(); if (v.length < 8) { GC.msg = 'That looks too short.'; } else { GC.cfg = v; KEEP['gc-cfg'] = ''; try { localStorage.setItem(GCKEY, v); } catch (e) {} GC.msg = ''; } }
   else if (a === 'gcreset') { try { localStorage.removeItem(GCKEY); } catch (e) {} GC.cfg = ''; GC.list = null; GC.club = null; GC.tees = null; GC.msg = ''; }
   else if (a === 'gclocate') return gcLocate(), true;
   else if (a === 'gcsearch') return gcTyped((document.getElementById('gc-q') || {}).value), true;
@@ -2385,6 +2394,100 @@ function gcClick(a, t) {
   else return false;
   render(); return true;
 }
+
+
+/* ---------- backup and restore ---------- */
+var BK = { msg: '', text: '', pending: null };
+var BKLAST = 'round-scorer-lastbackup';
+function bkStore(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
+function bkBuild() {
+  var st = JSON.parse(JSON.stringify(state)); delete st.liveCode;
+  return { app: 'round-scorer', v: 1, saved: new Date().toISOString(), round: { state: st, custom: JSON.parse(JSON.stringify(custom)) }, tours: JSON.parse(JSON.stringify({ list: T.list, cur: T.cur })), settings: { backend: bkStore('round-scorer-backend'), myname: bkStore('round-scorer-myname') } };
+}
+function bkCourseOK(c) {
+  return isObj(c) && typeof c.id === 'string' && /^[A-Za-z0-9_-]{1,60}$/.test(c.id) && typeof c.name === 'string' && Array.isArray(c.holes) && (c.holes.length === 9 || c.holes.length === 18) &&
+    c.holes.every(function (h) { return isObj(h) && +h.par >= 3 && +h.par <= 6; });
+}
+function bkParse(text) {
+  var d; try { d = JSON.parse(String(text || '').trim()); } catch (e) { return { err: 'That is not a Round Scorer backup (it could not be read).' }; }
+  if (!isObj(d) || d.app !== 'round-scorer' || !isObj(d.round) || !isObj(d.round.state) || !Array.isArray(d.round.state.players)) return { err: 'That file is not a Round Scorer backup.' };
+  var courses = (Array.isArray(d.round.custom) ? d.round.custom : []).filter(bkCourseOK);
+  var tl = d.tours && Array.isArray(d.tours.list) ? d.tours.list.filter(function (t) { return isObj(t) && typeof t.id === 'string' && ['league', 'ko', 'cup'].indexOf(t.kind) >= 0 && Array.isArray(t.players); }) : [];
+  return { ok: { saved: d.saved, state: d.round.state, custom: courses, tours: tl, cur: d.tours && d.tours.cur, settings: isObj(d.settings) ? d.settings : {} } };
+}
+function bkDate(iso) { try { return new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); } catch (e) { return ''; } }
+function bkApply(b) {
+  if (live) { notice = 'Leave the live round first, then restore.'; return; }
+  tlDetach();
+  delete b.state.liveCode; state = Object.assign(state, b.state);
+  custom = b.custom; remote = []; dedupeCustom(); adoptCurrent();
+  T.list = b.tours; T.cur = b.tours.some(function (t) { return t.id === b.cur; }) ? b.cur : null; T.mode = 'round';
+  ed = null; helpOpen = false;
+  try { if (b.settings.backend) localStorage.setItem('round-scorer-backend', String(b.settings.backend)); if (b.settings.myname) localStorage.setItem('round-scorer-myname', String(b.settings.myname).slice(0, 30)); } catch (e) {}
+  save(); tsave(); BK.pending = null; BK.text = '';
+  notice = 'Restored ' + b.custom.length + ' course' + (b.custom.length === 1 ? '' : 's') + ' and ' + b.tours.length + ' tournament' + (b.tours.length === 1 ? '' : 's') + '.';
+}
+function bkMarkSaved() { try { localStorage.setItem(BKLAST, String(Date.now())); } catch (e) {} }
+function bkSave() {
+  var txt = JSON.stringify(bkBuild(), null, 1), d = new Date(), pad = function (n) { return (n < 10 ? '0' : '') + n; };
+  var name = 'round-scorer-backup-' + d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + '.json';
+  function viaLink() {
+    try {
+      var url = URL.createObjectURL(new Blob([txt], { type: 'application/json' })), a = document.createElement('a');
+      a.href = url; a.download = name; document.body.appendChild(a); a.click();
+      setTimeout(function () { try { document.body.removeChild(a); URL.revokeObjectURL(url); } catch (e) {} }, 1500);
+      bkMarkSaved(); BK.msg = 'Backup saved as ' + name + ' (look in your Downloads). If nothing downloaded, use Copy backup text instead.';
+    } catch (e) { BK.msg = 'Could not save a file here. Use Copy backup text instead.'; }
+    render();
+  }
+  try {
+    var f = new File([txt], name, { type: 'application/json' });
+    if (navigator.canShare && navigator.canShare({ files: [f] })) {
+      navigator.share({ files: [f], title: 'Round Scorer backup' }).then(function () { bkMarkSaved(); BK.msg = 'Backup shared. Save it somewhere safe, such as Files, Drive or an email to yourself.'; render(); }, function (e) { if (e && e.name === 'AbortError') return; viaLink(); });
+      return;
+    }
+  } catch (e) {}
+  viaLink();
+}
+function bkCopy() {
+  var txt = JSON.stringify(bkBuild());
+  function fail() { BK.text = txt; BK.msg = 'Could not copy automatically. The backup text is in the box below: select it all and copy it.'; render(); }
+  try { navigator.clipboard.writeText(txt).then(function () { bkMarkSaved(); BK.msg = 'Backup text copied. Paste it into a note or email to yourself.'; render(); }, fail); } catch (e) { fail(); }
+}
+function bkPanel() {
+  var last = +bkStore(BKLAST) || 0, has = custom.length || T.list.length, nag = has && (!last || Date.now() - last > 30 * 86400000);
+  var h = '<section class="panel" id="bk-panel"><h2>Backup &amp; restore</h2><p class="hint">Your courses, current round and tournaments are stored only on this phone. Save a backup to keep them safe, or to move to a new phone.' + (last ? ' Last backup: ' + esc(bkDate(last)) + '.' : '') + '</p>' +
+    (nag ? '<div class="note">' + (last ? 'It is over a month since your last backup.' : 'You have not made a backup yet.') + '</div>' : '') +
+    '<div class="row"><button class="btn small primary" data-a="bksave">Save backup file</button><button class="btn small" data-a="bkcopy">Copy backup text</button></div>' +
+    '<h3 style="margin:12px 0 4px">Restore</h3><label class="f">Choose a backup file<input type="file" id="bk-file" accept=".json,application/json,text/plain"></label>' +
+    '<label class="f">Or paste backup text<textarea id="bk-text" rows="3" spellcheck="false" autocomplete="off">' + esc(BK.text) + '</textarea></label>' +
+    '<button class="btn small" data-a="bkpaste">Restore from pasted text</button>';
+  if (BK.pending) {
+    var b = BK.pending;
+    h += '<div class="note"><b>Replace everything on this phone</b> with the backup' + (b.saved ? ' from ' + esc(bkDate(b.saved)) : '') + '? It holds ' + b.custom.length + ' course' + (b.custom.length === 1 ? '' : 's') + ', ' + b.tours.length + ' tournament' + (b.tours.length === 1 ? '' : 's') + ' and a round with ' + b.state.players.length + ' player' + (b.state.players.length === 1 ? '' : 's') + '. What is on this phone now will be lost.' +
+      '<div class="row" style="margin-top:6px"><button class="btn small danger" data-a="bkyes">Yes, restore</button><button class="btn small" data-a="bkno">Cancel</button></div></div>';
+  }
+  return h + (BK.msg ? '<p class="hint" role="status">' + esc(BK.msg) + '</p>' : '') + '</section>';
+}
+function bkClick(a) {
+  if (a.indexOf('bk') !== 0) return false;
+  if (a === 'bksave') { BK.msg = ''; bkSave(); return true; }
+  if (a === 'bkcopy') { BK.msg = ''; bkCopy(); return true; }
+  if (a === 'bkpaste') { var r = bkParse((document.getElementById('bk-text') || {}).value); BK.text = (document.getElementById('bk-text') || {}).value || ''; if (r.err) { BK.msg = r.err; BK.pending = null; } else { BK.pending = r.ok; BK.msg = ''; } }
+  else if (a === 'bkno') { BK.pending = null; BK.msg = ''; }
+  else if (a === 'bkyes') { if (BK.pending) bkApply(BK.pending); BK.msg = ''; }
+  else return false;
+  render(); return true;
+}
+document.addEventListener('change', function (e) {
+  var t = e.target; if (!t || t.id !== 'bk-file' || !t.files || !t.files[0]) return;
+  var f = t.files[0];
+  if (f.size > 5000000) { BK.msg = 'That file is too large to be a backup.'; BK.pending = null; return render(); }
+  var fr = new FileReader();
+  fr.onload = function () { var r = bkParse(fr.result); if (r.err) { BK.msg = r.err; BK.pending = null; } else { BK.pending = r.ok; BK.msg = ''; } render(); };
+  fr.onerror = function () { BK.msg = 'Could not read that file.'; render(); };
+  fr.readAsText(f);
+});
 
 /* ---------- shared courses: share a card by code, and send or accept suggested fixes ---------- */
 var CS = { msg: '', fixes: [], upd: null, busy: false, name: '' };
@@ -2491,7 +2594,7 @@ function csJoin(raw) {
   DB.doc('courses/' + code).get().then(function (s) {
     var c = s.exists ? csParse(s.data()) : null;
     if (!c) { notice = s.exists ? 'That course could not be read.' : 'No course with that code. Check it with whoever shared it.'; return render(); }
-    var id = 'c' + Date.now().toString(36);
+    var id = 'c' + Date.now().toString(36); KEEP['cs-code'] = '';
     custom.push({ used: Date.now(), id: id, name: c.name, units: c.units, ratings: c.ratings, holes: c.holes, share: { code: code, own: false, v: c.v, base: c.holes.map(function (h) { return { par: h.par, si: h.si, yds: h.yds }; }) } });
     var had = Object.keys(state.scores).length > 0;
     if (!had) state.courseId = id;
