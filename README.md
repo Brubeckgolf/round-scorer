@@ -50,3 +50,17 @@ Players can be entered with a Handicap Index. The app converts it to a course ha
 ## Shared courses
 
 A course can be shared by code from the course editor, and people it is shared with can send suggested stroke index fixes. This needs the `courses` entry in the Firebase rules above (add it, then press Publish in the Rules tab).
+
+## Finding courses near you
+
+The "Find courses near me" button uses GolfCourseAPI (api.golfcourseapi.com) for the course data and OpenStreetMap's Nominatim to turn your location or a typed town into a place name. The app asks once for either of these, and keeps it only on that device.
+
+**Option 1: your own key, no setup.** Paste your GolfCourseAPI key. This is quickest, but the key is stored on the phone and the API may refuse requests that come straight from a web page (a browser restriction called CORS). If you see "Could not reach the course service" with a working connection, use Option 2.
+
+**Option 2: a proxy (recommended).** The key stays on a server and never goes in the app.
+1. Free account at cloudflare.com, then Workers & Pages, Create, Worker.
+2. Paste in the contents of `worker/golf-proxy.mjs` and Deploy.
+3. In the Worker's Settings, Variables and Secrets, add a **secret** named `GOLF_API_KEY` with your key.
+4. Copy the Worker address (https://something.workers.dev) and paste it into the app when asked. To build it into the app for everyone, put it in `GC_DEFAULT_PROXY` near the top of the course-lookup code in index.html.
+
+Check GolfCourseAPI's terms before releasing publicly, and consider regenerating your key if it has been shared.
