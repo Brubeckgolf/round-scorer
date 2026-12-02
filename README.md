@@ -72,3 +72,7 @@ The course list on the Setup tab only holds courses you have added or played, ne
 ## Backup and restore
 
 Setup tab, bottom: Save backup file (or Copy backup text) writes your courses, current round and tournaments to a file. Restore, including on a new phone, replaces what is on that phone after a confirmation. Live shared rounds are not restored (join again with the code), and the course-lookup key is deliberately left out of backups.
+
+## Eclectic tournaments
+
+Tournaments > League > Eclectic. Hole-by-hole scores are entered per round (or filled from the Single round screen by matching player names). The table builds each player's best card from all rounds: gross, net or stableford.
